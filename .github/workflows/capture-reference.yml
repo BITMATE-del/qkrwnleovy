@@ -1,0 +1,40 @@
+name: Capture authorized LB reference site
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/capture-reference.yml'
+permissions:
+  contents: write
+concurrency:
+  group: lb-reference-capture
+  cancel-in-progress: false
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Capture Korean pages and same-origin assets
+        run: |
+          set -eu
+          mkdir -p public
+          wget --mirror --page-requisites --convert-links --adjust-extension \
+            --no-parent --level=5 --timeout=25 --tries=2 \
+            --wait=0.2 --random-wait --reject "xmlrpc.php" \
+            --directory-prefix=public \
+            "https://lbinvestment.com/kor/" || true
+          test -f public/lbinvestment.com/kor/index.html
+          test -f public/lbinvestment.com/kor/company/index.html || test -f public/lbinvestment.com/kor/company.html
+          echo "Captured html pages:"
+          find public/lbinvestment.com/kor -type f -name '*.html' | head -40
+      - name: Commit actual captured source and assets
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public
+          if ! git diff --cached --quiet; then
+            git commit -m "Capture official reference pages and assets"
+            git push
+          fi
