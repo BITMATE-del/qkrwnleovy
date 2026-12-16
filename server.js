@@ -1,0 +1,1 @@
+import http from 'node:http';import {readFile} from 'node:fs/promises';const port=Number(process.env.PORT||3000);const html=await readFile(new URL('./index.html',import.meta.url));http.createServer((req,res)=>{res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-cache'});res.end(html)}).listen(port,'0.0.0.0',()=>console.log('Listening on '+port));
