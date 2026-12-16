@@ -21,6 +21,26 @@ http.createServer(async(req,res)=>{
       }catch{}
     }
   }
-  if(url.startsWith('/kor/')){res.writeHead(503,{'Content-Type':'text/plain; charset=utf-8'});return res.end('원본 페이지 캡처가 아직 반영되지 않았습니다.')}
-  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(fallback);
+  // Until GitHub's capture is committed, serve the original public content without
+  // substituting invented layouts. This temporary fallback depends on the source host.
+  try {
+    const origin=new URL(req.url||'/', 'https://lbinvestment.com');
+    if(origin.hostname!=='lbinvestment.com')throw new Error('Bad upstream');
+    const upstream=await fetch(origin,{headers:{'user-agent':'Mozilla/5.0 (compatible; LB-authorized-subsidiary/1.0)','accept':req.headers.accept||'*/*','accept-encoding':'identity'},signal:AbortSignal.timeout(18000)});
+    const ct=upstream.headers.get('content-type')||'application/octet-stream';
+    const body=Buffer.from(await upstream.arrayBuffer());
+    if(ct.includes('text/html')){
+      const host=req.headers.host||'lb-investment-web-production.up.railway.app';
+      const protocol=req.headers['x-forwarded-proto']==='http'?'http':'https';
+      let html=body.toString('utf-8').replaceAll('https://lbinvestment.com',protocol+'://'+host).replaceAll('http://lbinvestment.com',protocol+'://'+host);
+      res.writeHead(upstream.status,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});
+      return res.end(html);
+    }
+    res.writeHead(upstream.status,{'content-type':ct,'cache-control':'public,max-age=600'});
+    return res.end(body);
+  }catch(error){
+    console.error('Upstream reference unavailable:',error.message);
+    res.writeHead(502,{'content-type':'text/plain; charset=utf-8'});
+    return res.end('원본 사이트 연결에 실패했습니다. 수집 결과를 확인해 주세요.');
+  }
 }).listen(port,'0.0.0.0',()=>console.log('Server ready on '+port));
