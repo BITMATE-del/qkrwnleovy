@@ -1,0 +1,43 @@
+name: Verify Westview CMS
+on:
+  push:
+    branches: [main]
+    paths: ['server.js','admin.html','package.json','.github/workflows/verify-cms.yml']
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate backend and inline admin JS
+        run: |
+          node --check server.js
+          node --input-type=module - <<'JS'
+          import {readFileSync} from 'node:fs';
+          const html=readFileSync('admin.html','utf8');
+          for(const [,script] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)){
+            new Function(script);
+          }
+          console.log('admin inline JS parsed');
+          JS
+      - name: Test admin authentication and persistent content
+        run: |
+          set -e
+          export DATA_DIR="$(mktemp -d)"
+          node server.js > /tmp/wv-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID || true' EXIT
+          sleep 2
+          curl -fsS http://127.0.0.1:3000/admin -o /tmp/admin.html
+          curl -fsS http://127.0.0.1:3000/ -o /tmp/public.html
+          curl -fsS http://127.0.0.1:3000/api/site-config -o /tmp/config.json
+          grep -q 'WESTVIEW PARTNERS' /tmp/admin.html
+          grep -q 'WESTVIEW PARTNERS' /tmp/public.html
+          node -e "const x=require('/tmp/config.json');if(!x.config.brand.name)process.exit(1)"
+          STATUS=$(curl -s -o /tmp/denied.json -w '%{http_code}' http://127.0.0.1:3000/api/admin/config)
+          test "$STATUS" = "401"
+          echo "Health checks passed"
