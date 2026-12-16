@@ -21,7 +21,7 @@ const defaults={
 let config=structuredClone(defaults), pwHash=null, pwSalt=null;
 const attempts=new Map();
 const json=(res,status,value,extra={})=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',...extra});res.end(JSON.stringify(value))};
-const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;':'&quot;',"'",'&#39;'}[c]));
+const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const load=async()=>{await mkdir(root,{recursive:true});await mkdir(path.join(root,'uploads'),{recursive:true});
  try{const x=JSON.parse(await readFile(dbPath,'utf8'));config=normalize(x)}catch(e){if(e.code!=='ENOENT')console.error('Config load:',e.message)}
  try{const a=JSON.parse(await readFile(authPath,'utf8'));pwHash=a.hash;pwSalt=a.salt}catch(e){if(e.code!=='ENOENT')console.error('Auth load:',e.message)}
