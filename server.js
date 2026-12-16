@@ -5,8 +5,8 @@ import crypto from 'node:crypto';
 
 const port=Number(process.env.PORT||3000);
 const root=path.resolve(process.env.DATA_DIR||'/data');
-const password=process.env.ADMIN_PASSWORD||'';
-const secret=process.env.SESSION_SECRET||'';
+const initialAuth={salt:'f2f0caa8f34dfafd87fbc1e13b4ca532',hash:'06ce779da3e4947748f7076680999f430f8c0bf471c0fbd4d89bf1095d519a6bf6ed78d478591dd8236c278a8d6bb168530a1d56fca6d8e7de747fcee8b61cbf'};
+let secret=process.env.SESSION_SECRET||'';
 const dbPath=path.join(root,'westview-config.json');
 const authPath=path.join(root,'admin-auth.json');
 const adminHTML=await readFile(new URL('./admin.html',import.meta.url));
@@ -18,11 +18,12 @@ const defaults={
  company:{about:'',address:'',phone:'',email:'',footer:'© Westview Partners. All rights reserved.',affiliation:''},
  people:[],sections:[{title:'About Westview Partners',body:''}]
 };
-let config=structuredClone(defaults), pwHash=null, pwSalt=null;
+let config=structuredClone(defaults), pwHash=initialAuth.hash, pwSalt=initialAuth.salt;
 const attempts=new Map();
 const json=(res,status,value,extra={})=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',...extra});res.end(JSON.stringify(value))};
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const load=async()=>{await mkdir(root,{recursive:true});await mkdir(path.join(root,'uploads'),{recursive:true});
+ if(!secret){try{secret=(await readFile(path.join(root,'session-secret'),'utf8')).trim()}catch{secret=crypto.randomBytes(48).toString('hex');await writeFile(path.join(root,'session-secret'),secret,{mode:0o600})}}
  try{const x=JSON.parse(await readFile(dbPath,'utf8'));config=normalize(x)}catch(e){if(e.code!=='ENOENT')console.error('Config load:',e.message)}
  try{const a=JSON.parse(await readFile(authPath,'utf8'));pwHash=a.hash;pwSalt=a.salt}catch(e){if(e.code!=='ENOENT')console.error('Auth load:',e.message)}
 };
@@ -43,7 +44,7 @@ const valid=req=>{if(!secret)return false;let token=(req.headers.cookie||'').mat
 const session=()=>{const body=Buffer.from(JSON.stringify({tag:'westview-admin',exp:Date.now()+12*3600*1000})).toString('base64url');return body+'.'+sign(body)};
 const cookie=(token,req)=>'wv_session='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200'+((req.headers['x-forwarded-proto']==='https'||req.socket.encrypted)?'; Secure':'');
 const passwordHash=(p,s)=>crypto.scryptSync(p,s,64).toString('hex');
-const verify=p=>{if(pwHash&&pwSalt){let x=Buffer.from(passwordHash(p,pwSalt),'hex'),y=Buffer.from(pwHash,'hex');return x.length===y.length&&crypto.timingSafeEqual(x,y)}if(!password)return false;let x=crypto.createHash('sha256').update(p).digest(),y=crypto.createHash('sha256').update(password).digest();return crypto.timingSafeEqual(x,y)};
+const verify=p=>{if(pwHash&&pwSalt){let x=Buffer.from(passwordHash(p,pwSalt),'hex'),y=Buffer.from(pwHash,'hex');return x.length===y.length&&crypto.timingSafeEqual(x,y)}return false};
 const readBody=async(req,limit=6*1024*1024)=>{let bytes=0,chunks=[];for await(const x of req){bytes+=x.length;if(bytes>limit)throw Error('요청 크기 초과');chunks.push(x)}return JSON.parse(Buffer.concat(chunks).toString()||'{}')};
 const sameOrigin=req=>{const o=req.headers.origin;if(!o)return false;try{const u=new URL(o),host=req.headers['x-forwarded-host']||req.headers.host;return u.host===host&&['https:','http:'].includes(u.protocol)}catch{return false}};
 const bytes=(str)=>Buffer.byteLength(str,'utf8');
