@@ -1,46 +1,112 @@
 import http from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
+import {readFile,writeFile,mkdir,rename,stat} from 'node:fs/promises';
 import path from 'node:path';
+import crypto from 'node:crypto';
+
 const port=Number(process.env.PORT||3000);
-const roots=[path.resolve('public/lbinvestment.com'),path.resolve('public')];
-const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.svg':'image/svg+xml','.gif':'image/gif','.woff':'font/woff','.woff2':'font/woff2','.ttf':'font/ttf','.otf':'font/otf','.mp4':'video/mp4','.webm':'video/webm','.ico':'image/x-icon','.pdf':'application/pdf'};
+const root=path.resolve(process.env.DATA_DIR||'/data');
+const password=process.env.ADMIN_PASSWORD||'';
+const secret=process.env.SESSION_SECRET||'';
+const dbPath=path.join(root,'westview-config.json');
+const authPath=path.join(root,'admin-auth.json');
+const adminHTML=await readFile(new URL('./admin.html',import.meta.url));
 const fallback=await readFile(new URL('./index.html',import.meta.url));
+const mediaTypes={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.svg':'image/svg+xml','.gif':'image/gif','.woff':'font/woff','.woff2':'font/woff2','.ttf':'font/ttf','.otf':'font/otf','.mp4':'video/mp4','.webm':'video/webm','.ico':'image/x-icon','.pdf':'application/pdf'};
+const defaults={
+ brand:{name:'WESTVIEW PARTNERS',korean:'웨스트뷰파트너스',description:'Investment & Growth Partners',accent:'#1b3446',logo:''},
+ home:{headline:'Investing in the Future',subtitle:'Westview Partners',buttonText:'Discover More',buttonHref:'#about',image:'',videoUrl:''},
+ company:{about:'',address:'',phone:'',email:'',footer:'© Westview Partners. All rights reserved.',affiliation:''},
+ people:[],sections:[{title:'About Westview Partners',body:''}]
+};
+let config=structuredClone(defaults), pwHash=null, pwSalt=null;
+const attempts=new Map();
+const json=(res,status,value,extra={})=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',...extra});res.end(JSON.stringify(value))};
+const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;':'&quot;',"'",'&#39;'}[c]));
+const load=async()=>{await mkdir(root,{recursive:true});await mkdir(path.join(root,'uploads'),{recursive:true});
+ try{const x=JSON.parse(await readFile(dbPath,'utf8'));config=normalize(x)}catch(e){if(e.code!=='ENOENT')console.error('Config load:',e.message)}
+ try{const a=JSON.parse(await readFile(authPath,'utf8'));pwHash=a.hash;pwSalt=a.salt}catch(e){if(e.code!=='ENOENT')console.error('Auth load:',e.message)}
+};
+const normalize=x=>{
+ const clean=(v,n=1000)=>String(v??'').slice(0,n);
+ const url=v=>{const s=clean(v,2048);return s.startsWith('/uploads/')||/^https:\/\//.test(s)?s:''};
+ const color=v=>/^#[0-9a-f]{6}$/i.test(v)?v:'#1b3446';
+ return {
+ brand:{name:clean(x?.brand?.name,100),korean:clean(x?.brand?.korean,100),description:clean(x?.brand?.description,500),accent:color(x?.brand?.accent),logo:url(x?.brand?.logo)},
+ home:{headline:clean(x?.home?.headline,250),subtitle:clean(x?.home?.subtitle,1000),buttonText:clean(x?.home?.buttonText,60),buttonHref:clean(x?.home?.buttonHref,200),image:url(x?.home?.image),videoUrl:url(x?.home?.videoUrl)},
+ company:Object.fromEntries(['about','address','phone','email','footer','affiliation'].map(k=>[k,clean(x?.company?.[k],3000)])),
+ people:(Array.isArray(x?.people)?x.people:[]).slice(0,120).map(p=>({name:clean(p.name,100),role:clean(p.role,100),bio:clean(p.bio,2500),photo:url(p.photo)})),
+ sections:(Array.isArray(x?.sections)?x.sections:[]).slice(0,40).map(s=>({title:clean(s.title,160),body:clean(s.body,10000)}))
+ }};
+const writeSafe=async(file,contents)=>{let tmp=file+'.'+crypto.randomBytes(6).toString('hex')+'.tmp';await writeFile(tmp,contents,{mode:0o600});await rename(tmp,file)};
+const sign=payload=>crypto.createHmac('sha256',secret).update(payload).digest('base64url');
+const valid=req=>{if(!secret)return false;let token=(req.headers.cookie||'').match(/(?:^|;\s*)wv_session=([^;]+)/)?.[1];if(!token)return false;let [body,sig]=token.split('.');if(!body||!sig||sign(body)!==sig)return false;try{let p=JSON.parse(Buffer.from(body,'base64url').toString());return p.exp>Date.now()&&p.tag==='westview-admin'}catch{return false}};
+const session=()=>{const body=Buffer.from(JSON.stringify({tag:'westview-admin',exp:Date.now()+12*3600*1000})).toString('base64url');return body+'.'+sign(body)};
+const cookie=(token,req)=>'wv_session='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200'+((req.headers['x-forwarded-proto']==='https'||req.socket.encrypted)?'; Secure':'');
+const passwordHash=(p,s)=>crypto.scryptSync(p,s,64).toString('hex');
+const verify=p=>{if(pwHash&&pwSalt){let x=Buffer.from(passwordHash(p,pwSalt),'hex'),y=Buffer.from(pwHash,'hex');return x.length===y.length&&crypto.timingSafeEqual(x,y)}if(!password)return false;let x=crypto.createHash('sha256').update(p).digest(),y=crypto.createHash('sha256').update(password).digest();return crypto.timingSafeEqual(x,y)};
+const readBody=async(req,limit=6*1024*1024)=>{let bytes=0,chunks=[];for await(const x of req){bytes+=x.length;if(bytes>limit)throw Error('요청 크기 초과');chunks.push(x)}return JSON.parse(Buffer.concat(chunks).toString()||'{}')};
+const sameOrigin=req=>{const o=req.headers.origin;if(!o)return false;try{const u=new URL(o),host=req.headers['x-forwarded-host']||req.headers.host;return u.host===host&&['https:','http:'].includes(u.protocol)}catch{return false}};
+const bytes=(str)=>Buffer.byteLength(str,'utf8');
+const view=()=>{const c=config,brand=escape(c.brand.name),accent=escape(c.brand.accent);
+ const image=c.home.image?'background-image:linear-gradient(90deg,#0a1823aa,#0a182377),url('+JSON.stringify(c.home.image)+')':'';
+ const media=c.home.videoUrl?'<video autoplay muted loop playsinline class="back"><source src="'+escape(c.home.videoUrl)+'"></video>':'';
+ const logo=c.brand.logo?'<img src="'+escape(c.brand.logo)+'" alt="Westview Partners" style="max-width:190px;max-height:48px">':brand;
+ return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+brand+'</title><style>:root{font-family:Arial,sans-serif;color:#101c24;--accent:'+accent+'}*{box-sizing:border-box}body{margin:0}header{background:white;position:sticky;top:0;z-index:20;border-bottom:1px solid #e6e6e6}nav{max-width:1220px;margin:auto;height:74px;display:flex;align-items:center;justify-content:space-between;padding:0 24px}nav a{color:inherit;text-decoration:none}nav b{font-size:21px}nav .menu{display:flex;gap:25px;font-size:14px}.hero{min-height:78vh;display:flex;align-items:center;position:relative;background:linear-gradient(110deg,#102633,#365769);background-size:cover;background-position:center;'+image+';color:#fff;overflow:hidden}.back{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.overlay{position:absolute;inset:0;background:#0a1e30a8}.container{max-width:1220px;padding:80px 24px;margin:auto;width:100%;position:relative}.hero h1{font-size:clamp(48px,8vw,115px);line-height:1.07;max-width:1000px;letter-spacing:-.055em;white-space:pre-line}.hero p{font-size:22px}.action{display:inline-block;border:1px solid white;padding:14px 24px;color:white;text-decoration:none;margin-top:28px}.section{max-width:1220px;margin:auto;padding:110px 24px}.section h2{font-size:clamp(35px,5vw,68px);letter-spacing:-.04em}.section p{white-space:pre-line;line-height:1.9;color:#48535b}.team{display:grid;grid-template-columns:repeat(3,1fr);gap:30px}.person img{width:100%;aspect-ratio:4/5;object-fit:cover;background:#e7ebee}.person h3{font-size:26px;margin:14px 0 5px}.person p{margin:6px 0}.details{background:#f3f5f5}.details p{margin:12px 0}footer{background:#13242f;color:#d6dfe3;padding:45px 24px;font-size:13px;white-space:pre-line}.footer{max-width:1172px;margin:auto}@media(max-width:750px){nav .menu{gap:12px;font-size:12px}.team{grid-template-columns:1fr 1fr}.section{padding:65px 20px}.hero{min-height:65vh}.hero p{font-size:17px}}@media(max-width:470px){.team{grid-template-columns:1fr}nav .menu a:nth-child(2){display:none}}</style></head><body><header><nav><a href="/" aria-label="홈"><b>'+logo+'</b></a><div class="menu"><a href="#about">Company</a><a href="#team">Team</a><a href="#contact">Contact</a></div></nav></header><main><div class="hero">'+media+(media?'<div class="overlay"></div>':'')+'<div class="container"><h1>'+escape(c.home.headline)+'</h1><p>'+escape(c.home.subtitle)+'</p><a class="action" href="'+escape(c.home.buttonHref||'#about')+'">'+escape(c.home.buttonText||'Learn More')+'</a></div></div><section class="section" id="about"><h2>Company</h2><p>'+escape(c.company.about)+'</p></section>'+c.sections.map(s=>'<section class="section"><h2>'+escape(s.title)+'</h2><p>'+escape(s.body)+'</p></section>').join('')+'<section class="section" id="team"><h2>Our Team</h2><div class="team">'+c.people.map(p=>'<article class="person">'+(p.photo?'<img src="'+escape(p.photo)+'" alt="'+escape(p.name)+'">':'')+'<h3>'+escape(p.name)+'</h3><p><strong>'+escape(p.role)+'</strong></p><p>'+escape(p.bio)+'</p></article>').join('')+'</div></section><section class="details" id="contact"><div class="section"><h2>Contact</h2><p>'+escape(c.company.address)+'</p><p>'+escape(c.company.phone)+'</p><p>'+escape(c.company.email)+'</p></div></section></main><footer><div class="footer">'+escape(c.company.footer)+'\n'+escape(c.company.affiliation)+'</div></footer></body></html>';
+};
+const roots=[path.resolve('public/lbinvestment.com'),path.resolve('public')];
+const serveStatic=async(req,res,url)=>{
+ for(const baseRoot of roots){let base=path.resolve(baseRoot,'.'+url);if(!base.startsWith(baseRoot+path.sep)&&base!==baseRoot)continue;
+ for(let file of [base,path.join(base,'index.html'),base+'.html'])try{let s=await stat(file);if(!s.isFile())continue;let data=await readFile(file);res.writeHead(200,{'content-type':mediaTypes[path.extname(file).toLowerCase()]||'application/octet-stream'});res.end(data);return true}catch{}
+ }return false
+};
+await load();
 http.createServer(async(req,res)=>{
-  const raw=(req.url||'/').split('?')[0];let url;
-  try{url=decodeURIComponent(raw)}catch{res.writeHead(400);return res.end('Bad URL')}
-  if(url==='/'||url==='/index.html')url='/kor/';
-  for(const root of roots){
-    const base=path.resolve(root,'.'+url);
-    if(!base.startsWith(root+path.sep)&&base!==root)continue;
-    for(const file of [base,path.join(base,'index.html'),base+'.html']){
-      try{
-        const st=await stat(file);if(!st.isFile())continue;
-        const bytes=await readFile(file);
-        res.writeHead(200,{'Content-Type':types[path.extname(file).toLowerCase()]||'application/octet-stream','Cache-Control':file.endsWith('.html')?'no-cache':'public,max-age=3600'});
-        return res.end(bytes);
-      }catch{}
-    }
-  }
-  // Until GitHub's capture is committed, serve the original public content without
-  // substituting invented layouts. This temporary fallback depends on the source host.
-  try {
-    const origin=new URL(req.url||'/', 'https://lbinvestment.com');
-    if(origin.hostname!=='lbinvestment.com')throw new Error('Bad upstream');
-    const upstream=await fetch(origin,{headers:{'user-agent':'Mozilla/5.0 (compatible; LB-authorized-subsidiary/1.0)','accept':req.headers.accept||'*/*','accept-encoding':'identity'},signal:AbortSignal.timeout(18000)});
-    const ct=upstream.headers.get('content-type')||'application/octet-stream';
-    const body=Buffer.from(await upstream.arrayBuffer());
-    if(ct.includes('text/html')){
-      const host=req.headers.host||'lb-investment-web-production.up.railway.app';
-      const protocol=req.headers['x-forwarded-proto']==='http'?'http':'https';
-      let html=body.toString('utf-8').replaceAll('https://lbinvestment.com',protocol+'://'+host).replaceAll('http://lbinvestment.com',protocol+'://'+host);
-      res.writeHead(upstream.status,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});
-      return res.end(html);
-    }
-    res.writeHead(upstream.status,{'content-type':ct,'cache-control':'public,max-age=600'});
-    return res.end(body);
-  }catch(error){
-    console.error('Upstream reference unavailable:',error.message);
-    res.writeHead(502,{'content-type':'text/plain; charset=utf-8'});
-    return res.end('원본 사이트 연결에 실패했습니다. 수집 결과를 확인해 주세요.');
-  }
-}).listen(port,'0.0.0.0',()=>console.log('Server ready on '+port));
+ const method=req.method||'GET';const route=(req.url||'/').split('?')[0];
+ let url;try{url=decodeURIComponent(route)}catch{return json(res,400,{error:'잘못된 경로'})}
+ if(url==='/admin'||url==='/admin/'){res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-frame-options':'DENY'});return res.end(adminHTML)}
+ if(url==='/api/site-config'&&method==='GET')return json(res,200,{config});
+ if(url.startsWith('/api/admin/')){
+  if(method!=='GET'&&!sameOrigin(req))return json(res,403,{error:'요청 출처가 일치하지 않습니다'});
+  try{
+   if(url==='/api/admin/login'&&method==='POST'){
+    let ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress).split(',')[0].slice(0,100);
+    let state=attempts.get(ip)||{count:0,until:0};if(state.until>Date.now())return json(res,429,{error:'로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요'});
+    let b=await readBody(req,2048);if(!verify(String(b.password||''))){state.count++;if(state.count>=6){state.until=Date.now()+10*60*1000;state.count=0}attempts.set(ip,state);return json(res,401,{error:'비밀번호가 일치하지 않습니다'})}
+    attempts.delete(ip);return json(res,200,{ok:true},{'set-cookie':cookie(session(),req)});
+   }
+   if(!valid(req))return json(res,401,{error:'로그인이 필요합니다'});
+   if(url==='/api/admin/logout'&&method==='POST')return json(res,200,{ok:true},{'set-cookie':'wv_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0'});
+   if(url==='/api/admin/config'&&method==='GET')return json(res,200,{config});
+   if(url==='/api/admin/config'&&method==='PUT'){let body=await readBody(req,300000);let next=normalize(body);await writeSafe(dbPath,JSON.stringify(next,null,2));config=next;return json(res,200,{ok:true,config})}
+   if(url==='/api/admin/password'&&method==='POST'){let b=await readBody(req,2048);if(!verify(String(b.oldPassword||'')))return json(res,403,{error:'현재 비밀번호가 틀렸습니다'});if(typeof b.newPassword!=='string'||b.newPassword.length<12||b.newPassword.length>128)return json(res,400,{error:'새 비밀번호는 12~128자여야 합니다'});const salt=crypto.randomBytes(16).toString('hex'),hash=passwordHash(b.newPassword,salt);await writeSafe(authPath,JSON.stringify({salt,hash}));pwHash=hash;pwSalt=salt;return json(res,200,{ok:true})}
+   if(url==='/api/admin/upload'&&method==='POST'){
+    let b=await readBody(req,6*1024*1024);if(typeof b.data!=='string')throw Error('파일 형식 오류');
+    let m=b.data.match(/^data:(image\/(?:png|jpeg|webp|svg\+xml));base64,([A-Za-z0-9+/=]+)$/);if(!m)throw Error('PNG, JPG, WEBP, SVG 이미지만 허용됩니다');
+    const bytes=Buffer.from(m[2],'base64');if(!bytes.length||bytes.length>4*1024*1024)throw Error('이미지는 4MB 이하만 업로드 가능합니다');
+    let type=m[1],ext=({'image/png':'.png','image/jpeg':'.jpg','image/webp':'.webp','image/svg+xml':'.svg'})[type];
+    // Verify image magic where applicable; SVG is rejected to avoid active-script uploads.
+    if(type==='image/svg+xml')throw Error('보안상 SVG 업로드는 지원하지 않습니다. PNG로 변환해 주세요');
+    if(type==='image/png'&&!bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw Error('PNG 파일 형식이 아닙니다');
+    if(type==='image/jpeg'&&!(bytes[0]===255&&bytes[1]===216))throw Error('JPG 파일 형식이 아닙니다');
+    if(type==='image/webp'&&!(bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP'))throw Error('WEBP 파일 형식이 아닙니다');
+    let name=crypto.randomBytes(20).toString('hex')+ext;await writeFile(path.join(root,'uploads',name),bytes,{flag:'wx',mode:0o600});return json(res,200,{url:'/uploads/'+name});
+   }
+   return json(res,404,{error:'API 없음'});
+  }catch(e){console.error('Admin API error:',e.message);return json(res,400,{error:e.message})}
+ }
+ if(url.startsWith('/uploads/')&&method==='GET'){
+  const name=url.substring('/uploads/'.length);if(!/^[a-f0-9]{40}\.(png|jpg|webp)$/.test(name))return res.writeHead(404).end();
+  try{let data=await readFile(path.join(root,'uploads',name));res.writeHead(200,{'content-type':mediaTypes[path.extname(name)],'x-content-type-options':'nosniff','cache-control':'public,max-age=31536000,immutable'});return res.end(data)}catch{return res.writeHead(404).end()}
+ }
+ if(url==='/'||url==='/westview'||url==='/westview/') {res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});return res.end(view())}
+ if(await serveStatic(req,res,url))return;
+ if(url==='/legacy-prototype'){res.writeHead(200,{'content-type':'text/html; charset=utf-8'});return res.end(fallback)}
+ // Reference proxy retained for comparison only: distinct from the editable Westview site.
+ if(url.startsWith('/kor/')||url.startsWith('/eng/')){
+  try{let target=new URL(url+(req.url?.includes('?')?'?'+req.url.split('?').slice(1).join('?'):''),'https://lbinvestment.com');
+   let upstream=await fetch(target,{headers:{'user-agent':'Mozilla/5.0','accept':req.headers.accept||'*/*'},signal:AbortSignal.timeout(12000)});
+   let data=Buffer.from(await upstream.arrayBuffer());res.writeHead(upstream.status,{'content-type':upstream.headers.get('content-type')||'application/octet-stream','cache-control':'no-store'});return res.end(data)
+  }catch{return res.writeHead(502).end('Reference unavailable')}
+ }
+ res.writeHead(404);res.end('Not Found');
+}).listen(port,'0.0.0.0',()=>console.log('Westview CMS listening '+port));
