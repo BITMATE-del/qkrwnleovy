@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 186" role="img" aria-label="GREEN OPTICS">
+ <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke-width="5.3" d="M155 43 C132 27 83 19 51 28 C19 38 19 70 35 113 C45 146 66 173 84 174 C101 175 118 137 145 104 C162 82 176 58 155 43 Z"/>
+  <path stroke-width="5.1" d="M159 49 C130 30 93 27 62 35 C31 45 34 75 46 108 C58 141 73 156 86 157 C100 158 118 125 145 93 C163 71 171 57 159 49 Z"/>
+  <path stroke-width="4.7" d="M155 56 C123 39 91 40 70 46 C44 56 47 82 58 107 C71 134 80 141 91 139 C103 137 119 111 143 84 C155 70 166 61 155 56 Z"/>
+  <path stroke-width="4.3" d="M151 65 C123 52 94 51 79 58 C62 65 60 82 70 104 C81 124 91 127 101 120 C114 112 126 93 143 78 C152 70 158 68 151 65 Z"/>
+  <path stroke-width="3.9" d="M143 72 C120 62 98 65 87 71 C75 78 76 93 85 108 C94 119 104 109 115 98 C127 84 144 75 143 72 Z"/>
+ </g>
+ <text fill="#fff" x="205" y="120" font-family="'Arial Narrow','Liberation Sans Narrow','DejaVu Sans Condensed',Arial,sans-serif" font-size="61" font-weight="800" textLength="382" lengthAdjust="spacingAndGlyphs">GREEN OPTICS</text>
+</svg>
