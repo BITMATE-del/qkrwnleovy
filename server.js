@@ -30,7 +30,7 @@ const load=async()=>{await mkdir(root,{recursive:true});await mkdir(path.join(ro
 };
 const normalize=x=>{
  const clean=(v,n=1000)=>String(v??'').slice(0,n);
- const url=v=>{const s=clean(v,2048);return s.startsWith('/uploads/')||/^https:\/\//.test(s)?s:''};
+ const url=v=>{const s=clean(v,2048);return s.startsWith('/uploads/')||s.startsWith('/assets/team/')||s==='/assets/westview-logo.svg'||/^https:\/\//.test(s)?s:''};
  const color=v=>/^#[0-9a-f]{6}$/i.test(v)?v:'#1b3446';
  return {
  brand:{name:clean(x?.brand?.name,100),korean:clean(x?.brand?.korean,100),description:clean(x?.brand?.description,500),accent:color(x?.brand?.accent),logo:url(x?.brand?.logo)||'/assets/westview-logo.svg'},
@@ -74,6 +74,20 @@ try {
  await writeSafe(path.join(root,'westview-team-v1.done'),'2026-12-18');
 }
 
+
+// Repair previously discarded local team image paths without overwriting custom admin images.
+try {
+ await readFile(path.join(root,'westview-photo-fix-v2.done'),'utf8');
+} catch (err) {
+ if(err.code!=='ENOENT')throw err;
+ let corrected=0;
+ for(const person of config.people||[]){
+  const original=westviewTeamSeed.find(p=>p.name===person.name);
+  if(original && !person.photo){person.photo=original.photo;corrected++}
+ }
+ if(corrected)await writeSafe(dbPath,JSON.stringify(config,null,2));
+ await writeSafe(path.join(root,'westview-photo-fix-v2.done'),String(corrected));
+}
 
 const renderWestviewTeam=()=>{
  const people=[...(config.people||[])].sort((a,b)=>{const ranks={'본부장':0,'부장':1,'과장':2,'팀장':3};return (ranks[a.role]??99)-(ranks[b.role]??99)});
@@ -166,7 +180,7 @@ const referenceSkin=async(req,res,url)=>{
            const bg=box.querySelector('.box-bg');
            if(bg&&p.photo){
              bg.setAttribute('data-nectar-img-src',p.photo);
-             bg.style.backgroundImage='url("'+p.photo.replaceAll('"','')+'")';
+             bg.style.setProperty('background-image','url("'+p.photo.replaceAll('"','')+'")','important');
              bg.style.backgroundPosition='center top';
              bg.style.backgroundSize='cover';
            }
