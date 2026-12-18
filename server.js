@@ -133,7 +133,7 @@ const referenceSkin=async(req,res,url)=>{
     })();
    </script>`;
    html=html.includes('</body>')?html.replace('</body>',hideVimeo+'</body>'):html+hideVimeo;
-   if(/^\\/kor\\/team\\/?$/.test(requestPath)){
+   if(requestPath==='/kor/team/'||requestPath==='/kor/team'){
     const teamPeople=JSON.stringify([...config.people].sort((a,b)=>{const r={'본부장':0,'부장':1,'과장':2,'팀장':3};return (r[a.role]??9)-(r[b.role]??9)})).replace(/</g,'\\u003c');
     const teamScript=`<script id="westview-team-data-only">
     (() => {
@@ -166,10 +166,11 @@ const referenceSkin=async(req,res,url)=>{
            const bg=box.querySelector('.box-bg');
            if(bg&&p.photo){
              bg.setAttribute('data-nectar-img-src',p.photo);
-             bg.style.backgroundImage='url("'+p.photo.replace(/["\\]/g,'')+'")';
+             bg.style.backgroundImage='url("'+p.photo.replaceAll('"','')+'")';
              bg.style.backgroundPosition='center top';
              bg.style.backgroundSize='cover';
            }
+           box.querySelectorAll('.heading-wrap h6.ceo').forEach(el=>el.remove());
            box.querySelectorAll('.heading-wrap ul').forEach(ul=>{ul.innerHTML=p.bio?'<li></li>':'';if(p.bio)ul.firstElementChild.textContent=p.bio;});
            box.querySelectorAll('img').forEach(img=>{if(p.photo){img.src=p.photo;img.removeAttribute('srcset')}});
          }
