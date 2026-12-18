@@ -12,11 +12,12 @@ const authPath=path.join(root,'admin-auth.json');
 const adminHTML=await readFile(new URL('./admin.html',import.meta.url));
 const fallback=await readFile(new URL('./index.html',import.meta.url));
 const mediaTypes={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.svg':'image/svg+xml','.gif':'image/gif','.woff':'font/woff','.woff2':'font/woff2','.ttf':'font/ttf','.otf':'font/otf','.mp4':'video/mp4','.webm':'video/webm','.ico':'image/x-icon','.pdf':'application/pdf'};
+const westviewTeamSeed=[{"name":"주동준","role":"본부장","bio":"","photo":"/assets/team/ju-dongjun.webp"},{"name":"김정환","role":"부장","bio":"","photo":"/assets/team/kim-junghwan.webp"},{"name":"장현우","role":"부장","bio":"","photo":"/assets/team/jang-hyunwoo.webp"},{"name":"황금민","role":"부장","bio":"","photo":"/assets/team/hwang-geummin.webp"},{"name":"박기범","role":"과장","bio":"","photo":"/assets/team/park-gibeom.webp"},{"name":"김동규","role":"팀장","bio":"","photo":"/assets/team/kim-donggyu.webp"},{"name":"김민종","role":"팀장","bio":"","photo":"/assets/team/kim-minjong.webp"},{"name":"김영진","role":"팀장","bio":"","photo":"/assets/team/kim-youngjin.webp"},{"name":"최두연","role":"팀장","bio":"","photo":"/assets/team/choi-duyeon.webp"},{"name":"현수인","role":"팀장","bio":"","photo":"/assets/team/hyun-suin.webp"}];
 const defaults={
  brand:{name:'WESTVIEW PARTNERS',korean:'웨스트뷰파트너스',description:'Investment & Growth Partners',accent:'#06477f',logo:'/assets/westview-logo.svg'},
  home:{headline:'Investing in the Future',subtitle:'Westview Partners',buttonText:'Discover More',buttonHref:'#about',image:'',videoUrl:''},
  company:{about:'',address:'',phone:'',email:'',footer:'© Westview Partners. All rights reserved.',affiliation:''},
- people:[],sections:[{title:'About Westview Partners',body:''}]
+ people:westviewTeamSeed,sections:[{title:'About Westview Partners',body:''}]
 };
 let config=structuredClone(defaults), pwHash=initialAuth.hash, pwSalt=initialAuth.salt;
 const attempts=new Map();
@@ -59,6 +60,37 @@ const serveStatic=async(req,res,url)=>{
  for(const baseRoot of roots){let base=path.resolve(baseRoot,'.'+url);if(!base.startsWith(baseRoot+path.sep)&&base!==baseRoot)continue;
  for(let file of [base,path.join(base,'index.html'),base+'.html'])try{let s=await stat(file);if(!s.isFile())continue;let data=await readFile(file);res.writeHead(200,{'content-type':mediaTypes[path.extname(file).toLowerCase()]||'application/octet-stream'});res.end(data);return true}catch{}
  }return false
+};
+
+
+// One-time migration: replace the imported LB team list with the 10 supplied Westview profiles.
+// Store the marker on the persistent volume; all subsequent admin edits are preserved.
+try {
+ await readFile(path.join(root,'westview-team-v1.done'),'utf8');
+} catch (err) {
+ if(err.code!=='ENOENT')throw err;
+ config.people=structuredClone(westviewTeamSeed);
+ await writeSafe(dbPath,JSON.stringify(config,null,2));
+ await writeSafe(path.join(root,'westview-team-v1.done'),'2026-12-18');
+}
+
+
+const renderWestviewTeam=()=>{
+ const people=[...(config.people||[])].sort((a,b)=>{const ranks={'본부장':0,'부장':1,'과장':2,'팀장':3};return (ranks[a.role]??99)-(ranks[b.role]??99)});
+ const logo=escape(config.brand?.logo||'/assets/westview-logo.svg');
+ const cards=people.map((p,i)=>'<article class="member"><div class="portrait">'+(p.photo?'<img src="'+escape(p.photo)+'" alt="'+escape(p.name)+' '+escape(p.role)+'" loading="'+(i<3?'eager':'lazy')+'">':'<div class="placeholder">WESTVIEW</div>')+'</div><div class="member-meta"><strong>'+escape(p.name)+'</strong><span>'+escape(p.role)+'</span></div>'+(p.bio?'<p>'+escape(p.bio)+'</p>':'')+'</article>').join('');
+ return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Team | WESTVIEW PARTNERS</title><link rel="icon" type="image/svg+xml" href="/assets/westview-logo.svg"><style>
+ *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;color:#171717;font-family:Arial,'Noto Sans KR',sans-serif;background:white}
+ a{text-decoration:none;color:inherit}header{position:sticky;top:0;background:#fff;z-index:10;border-bottom:1px solid #eee}
+ nav{max-width:1360px;min-height:88px;padding:14px 30px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:18px}nav img{width:230px;max-width:40vw;object-fit:contain}nav .menu{display:flex;gap:29px;font-size:15px;font-weight:600}
+ .wrap{max-width:1280px;margin:auto;padding:0 34px}.intro{padding-top:110px;padding-bottom:90px}.eyebrow{color:#09467a;font-size:14px;font-weight:bold;letter-spacing:.12em}.intro h1{font-size:clamp(66px,9vw,128px);line-height:1;letter-spacing:-.065em;margin:18px 0 26px;font-weight:700}.intro p{font-size:clamp(19px,2.2vw,28px);color:#676767;margin:0}
+ .ribbon{background:#f7f8fa;border-top:1px solid #eee;border-bottom:1px solid #eee;padding:22px 0;color:#0a477c;font-weight:600;letter-spacing:.07em}
+ .directory{padding-top:80px;padding-bottom:120px}.team-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:32px;row-gap:74px}
+ .member{min-width:0}.portrait{background:#f2f3f5;aspect-ratio:4/4.7;overflow:hidden}.portrait img{width:100%;height:100%;object-fit:cover;object-position:center 20%;display:block}.placeholder{display:flex;align-items:center;justify-content:center;height:100%;color:#9eacb9;letter-spacing:.2em}.member-meta{display:flex;align-items:baseline;gap:12px;border-bottom:1px solid #ddd;padding:20px 0 14px}.member-meta strong{font-size:28px}.member-meta span{font-size:16px;color:#666}.member p{font-size:15px;line-height:1.7;color:#5c5c5c}
+ footer{background:#172530;color:#c5cdd3;padding:60px 34px;font-size:13px}footer>div{max-width:1212px;margin:auto}footer img{width:180px;background:#fff;padding:4px 10px;margin-bottom:20px}
+ @media(max-width:850px){.team-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 20px}nav .menu{gap:13px;font-size:13px}nav img{width:190px}.intro{padding-top:70px;padding-bottom:60px}.directory{padding-top:50px;padding-bottom:70px}}
+ @media(max-width:490px){.wrap{padding:0 18px}.team-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 12px}.member-meta{display:block;padding:12px 0}.member-meta strong{font-size:19px}.member-meta span{display:block;font-size:13px;margin-top:6px}nav{padding:12px 16px;min-height:66px}nav img{width:120px}nav .menu{gap:8px;font-size:11px}}
+ </style></head><body><header><nav><a href="/"><img src="${logo}" alt="Westview Partners"></a><div class="menu"><a href="/kor/company/">Company</a><a href="/kor/team/">Team</a><a href="/kor/portfolio/">Portfolio</a><a href="/kor/contact/">Contact</a><a href="/kor/ir/">IR</a></div></nav></header><main><section class="wrap intro"><div class="eyebrow">WESTVIEW PARTNERS</div><h1>Team</h1><p>웨스트뷰파트너스의 전문가들을 소개합니다.</p></section><div class="ribbon"><div class="wrap">OUR PEOPLE</div></div><section class="wrap directory"><div class="team-grid">${cards}</div></section></main><footer><div><img src="${logo}" alt="Westview Partners"><p>${escape(config.company?.footer||'© Westview Partners')}</p></div></footer></body></html>`;
 };
 
 const referenceSkin=async(req,res,url)=>{
@@ -172,6 +204,7 @@ http.createServer(async(req,res)=>{
   const name=url.substring('/uploads/'.length);if(!/^[a-f0-9]{40}\.(png|jpg|webp)$/.test(name))return res.writeHead(404).end();
   try{let data=await readFile(path.join(root,'uploads',name));res.writeHead(200,{'content-type':mediaTypes[path.extname(name)],'x-content-type-options':'nosniff','cache-control':'public,max-age=31536000,immutable'});return res.end(data)}catch{return res.writeHead(404).end()}
  }
+ if(method==='GET' && ['/kor/team/','/kor/team','/team','/team/'].includes(url)) {res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});return res.end(renderWestviewTeam())}
  if(url==='/westview'||url==='/westview/') {res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});return res.end(view())}
  if(url==='/'||url==='/index.html') {if(await referenceSkin(req,res,url))return;res.writeHead(502,{'content-type':'text/plain; charset=utf-8'});return res.end('원본 홈페이지를 불러올 수 없습니다.')}
 
