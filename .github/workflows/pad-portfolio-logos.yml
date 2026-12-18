@@ -1,0 +1,25 @@
+name: Prepare safe-padded Portfolio logo assets
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/pad-portfolio-logos.py'
+      - '.github/workflows/pad-portfolio-logos.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pillow
+      - run: python scripts/pad-portfolio-logos.py
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/assets/portfolio-safe
+          git diff --cached --quiet || (git commit -m "Add padded logo assets preventing clipping" && git push)
