@@ -71,7 +71,7 @@ const referenceSkin=async(req,res,url)=>{
   if(contentType.includes('text/html')){
    let html=data.toString('utf8');
    // Keep all reference CSS/JS/media, and route page navigation through Westview domain.
-   html=html.replace(/https?:\\/\\/(?:www\\.)?lbinvestment\\.com/gi,'');
+   html=html.split('https://lbinvestment.com').join('').split('http://lbinvestment.com').join('').split('https://www.lbinvestment.com').join('');
    const profile=JSON.stringify(config).replace(/</g,'\\u003c');
    const script=`<script id="westview-brand-overlay">
     (()=>{const c=${profile},logo=c.brand?.logo||'/assets/westview-logo.svg';
@@ -93,8 +93,8 @@ const referenceSkin=async(req,res,url)=>{
      };
      if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',change);else change();
     })();
-   <\\/script>`;
-   html=html.replace(/<\\/body>/i,script+'</body>');
+   </script>`;
+   html=html.includes('</body>')?html.replace('</body>',script+'</body>'):html+script;
    data=Buffer.from(html,'utf8');
    res.writeHead(upstream.status,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});
   }else{
