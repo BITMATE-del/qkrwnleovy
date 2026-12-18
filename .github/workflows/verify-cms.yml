@@ -40,4 +40,24 @@ jobs:
           node -e "const x=require('/tmp/config.json');if(!x.config.brand.name)process.exit(1)"
           STATUS=$(curl -s -o /tmp/denied.json -w '%{http_code}' http://127.0.0.1:3000/api/admin/config)
           test "$STATUS" = "401"
-          echo "Health checks passed"
+          node - <<'JS'
+          const fs=require('fs'), assert=require('assert');
+          const c=require('/tmp/config.json').config;
+          assert.equal(c.people.length,10,'Ten team members expected');
+          const expected=['주동준','김정환','장현우','황금민','박기범','김동규','김민종','김영진','최두연','현수인'];
+          assert.deepEqual(c.people.map(x=>x.name),expected);
+          for(const p of c.people){
+            assert.ok(p.photo.startsWith('/assets/team/'),p.name+' needs local portrait');
+            const data=fs.readFileSync('public'+p.photo);
+            assert.ok(data.length>9000, p.name+' portrait too small');
+            assert.equal(data.toString('ascii',0,4),'RIFF');
+            assert.equal(data.toString('ascii',8,12),'WEBP');
+          }
+          console.log('10 original team portraits available and assigned');
+          JS
+          curl -fsS http://127.0.0.1:3000/assets/team/ju-dongjun.webp -o /tmp/team-image.webp
+          cmp /tmp/team-image.webp public/assets/team/ju-dongjun.webp
+          curl -fsS --max-time 20 http://127.0.0.1:3000/kor/team/ -o /tmp/team-page.html
+          grep -q 'westview-team-data-only' /tmp/team-page.html
+          grep -q 'nectar-fancy-box' /tmp/team-page.html
+          echo "Health checks and team photo checks passed"
