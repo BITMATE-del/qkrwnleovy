@@ -73,6 +73,34 @@ const referenceSkin=async(req,res,url)=>{
    // Keep all reference CSS/JS/media, and route page navigation through Westview domain.
    html=html.split('https://lbinvestment.com').join('').split('http://lbinvestment.com').join('').split('https://www.lbinvestment.com').join('');
    if(url==='/'||url==='/index.html')html=html.replace(/<head[^>]*>/i,match=>match+'<base href="/kor/">');
+   // Keep the approved site layout; only suppress inaccessible Vimeo media.
+   // CSS prevents the Vimeo error screen from flashing before JS runs.
+   const vimeoCSS='<style id="westview-hide-vimeo">iframe[src*="player.vimeo.com"],iframe[data-src*="player.vimeo.com"]{display:none!important;visibility:hidden!important}</style>';
+   html=html.replace(/<head[^>]*>/i,head=>head+vimeoCSS);
+   const hideVimeo=`<script id="westview-remove-vimeo">
+    (() => {
+      function clearBrokenVideos() {
+        document.querySelectorAll('iframe[src*="player.vimeo.com"],iframe[data-src*="player.vimeo.com"]').forEach(frame => {
+          const widget=frame.closest('.elementor-widget-video,.video-wrap,.video-container,.video-box,.vimeo-wrap,.vimeo-container,.video-area,.video-section');
+          if(widget) { widget.remove(); return; }
+          let box=frame.parentElement;
+          while(box && box!==document.body && !['MAIN','SECTION','ARTICLE'].includes(box.tagName)){
+            const nonMedia=Array.from(box.children).filter(el=>el!==frame && !['SCRIPT','STYLE','NOSCRIPT'].includes(el.tagName) && !el.contains(frame));
+            if(nonMedia.length || (box.textContent||'').trim().length>0)break;
+            const next=box.parentElement;
+            if(next && Array.from(next.children).filter(el=>el!==box && !['SCRIPT','STYLE','NOSCRIPT'].includes(el.tagName)).length>0) {box.remove();return;}
+            box=next;
+          }
+          frame.remove();
+        });
+      }
+      if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',clearBrokenVideos,{once:true});
+      else clearBrokenVideos();
+      const observer=new MutationObserver(clearBrokenVideos);
+      observer.observe(document.documentElement,{subtree:true,childList:true});
+    })();
+   </script>`;
+   html=html.includes('</body>')?html.replace('</body>',hideVimeo+'</body>'):html+hideVimeo;
    const profile=JSON.stringify(config).replace(/</g,'\\u003c');
    const script=`<script id="westview-brand-overlay">
     (()=>{const c=${profile},logo=c.brand?.logo||'/assets/westview-logo.svg';
