@@ -1,0 +1,25 @@
+name: Install Westview Team Photos
+on:
+  push:
+    branches: [main]
+    paths: ['assets/westview-team-photos.tar.gz.b64', '.github/workflows/install-team-photos.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack photos
+        run: |
+          set -euo pipefail
+          base64 -d assets/westview-team-photos.tar.gz.b64 | tar -xz
+          find public/assets/team -type f -name '*.webp' | sort
+          test "$(find public/assets/team -type f -name '*.webp' | wc -l)" -eq 10
+      - name: Commit photos
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/assets/team
+          git diff --cached --quiet || (git commit -m "Install ten supplied Westview team portrait photos" && git push)
