@@ -60,6 +60,50 @@ const serveStatic=async(req,res,url)=>{
  for(let file of [base,path.join(base,'index.html'),base+'.html'])try{let s=await stat(file);if(!s.isFile())continue;let data=await readFile(file);res.writeHead(200,{'content-type':mediaTypes[path.extname(file).toLowerCase()]||'application/octet-stream'});res.end(data);return true}catch{}
  }return false
 };
+
+const referenceSkin=async(req,res,url)=>{
+ const requestPath=(url==='/'||url==='/index.html')?'/kor/':url;
+ const target=new URL(requestPath+(req.url?.includes('?')?'?'+req.url.split('?').slice(1).join('?'):''),'https://lbinvestment.com');
+ try{
+  const upstream=await fetch(target,{headers:{'user-agent':'Mozilla/5.0 (compatible; WestviewPartnersAuthorizedSite/1.0)','accept':req.headers.accept||'*/*','accept-language':req.headers['accept-language']||'ko-KR,ko;q=0.9','accept-encoding':'identity'},redirect:'follow',signal:AbortSignal.timeout(18000)});
+  const contentType=upstream.headers.get('content-type')||'application/octet-stream';
+  let data=Buffer.from(await upstream.arrayBuffer());
+  if(contentType.includes('text/html')){
+   let html=data.toString('utf8');
+   // Keep all reference CSS/JS/media, and route page navigation through Westview domain.
+   html=html.replace(/https?:\\/\\/(?:www\\.)?lbinvestment\\.com/gi,'');
+   const profile=JSON.stringify(config).replace(/</g,'\\u003c');
+   const script=`<script id="westview-brand-overlay">
+    (()=>{const c=${profile},logo=c.brand?.logo||'/assets/westview-logo.svg';
+     const change=()=>{
+      document.title=(document.title||'').replace(/LB\\s*Investment|LB인베스트먼트|LBInvestment/gi,c.brand?.name||'WESTVIEW PARTNERS');
+      document.querySelectorAll('img').forEach(img=>{
+       const alt=(img.getAttribute('alt')||'');
+       const src=img.getAttribute('src')||'';
+       if(/LB\\s*Investment|LB인베스트먼트|LBInvestment/i.test(alt)||/logo.*lb|lb.*logo/i.test(src)){
+        img.setAttribute('src',logo);img.setAttribute('srcset','');img.setAttribute('alt','Westview Partners');
+        img.style.objectFit='contain';img.style.maxWidth='240px';
+       }
+      });
+      const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+      let node;while(node=walker.nextNode()){
+       if(node.parentElement?.closest('script,style,noscript'))continue;
+       node.textContent=node.textContent.replace(/LB인베스트먼트|LBInvestment|LB Investment/g,c.brand?.korean||'웨스트뷰파트너스');
+      }
+     };
+     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',change);else change();
+    })();
+   <\\/script>`;
+   html=html.replace(/<\\/body>/i,script+'</body>');
+   data=Buffer.from(html,'utf8');
+   res.writeHead(upstream.status,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});
+  }else{
+   res.writeHead(upstream.status,{'content-type':contentType,'cache-control':'public,max-age=300','x-content-type-options':'nosniff'});
+  }
+  res.end(data);return true;
+ }catch(err){console.error('Reference skin proxy failed',target.pathname,err.message);return false}
+};
+
 await load();
 http.createServer(async(req,res)=>{
  const method=req.method||'GET';const route=(req.url||'/').split('?')[0];
@@ -99,15 +143,12 @@ http.createServer(async(req,res)=>{
   const name=url.substring('/uploads/'.length);if(!/^[a-f0-9]{40}\.(png|jpg|webp)$/.test(name))return res.writeHead(404).end();
   try{let data=await readFile(path.join(root,'uploads',name));res.writeHead(200,{'content-type':mediaTypes[path.extname(name)],'x-content-type-options':'nosniff','cache-control':'public,max-age=31536000,immutable'});return res.end(data)}catch{return res.writeHead(404).end()}
  }
- if(url==='/'||url==='/westview'||url==='/westview/') {res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});return res.end(view())}
+ if(url==='/westview'||url==='/westview/') {res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});return res.end(view())}
+ if(url==='/'||url==='/index.html') {if(await referenceSkin(req,res,url))return;res.writeHead(502,{'content-type':'text/plain; charset=utf-8'});return res.end('원본 홈페이지를 불러올 수 없습니다.')}
+
  if(await serveStatic(req,res,url))return;
  if(url==='/legacy-prototype'){res.writeHead(200,{'content-type':'text/html; charset=utf-8'});return res.end(fallback)}
- // Reference proxy retained for comparison only: distinct from the editable Westview site.
- if(url.startsWith('/kor/')||url.startsWith('/eng/')){
-  try{let target=new URL(url+(req.url?.includes('?')?'?'+req.url.split('?').slice(1).join('?'):''),'https://lbinvestment.com');
-   let upstream=await fetch(target,{headers:{'user-agent':'Mozilla/5.0','accept':req.headers.accept||'*/*'},signal:AbortSignal.timeout(12000)});
-   let data=Buffer.from(await upstream.arrayBuffer());res.writeHead(upstream.status,{'content-type':upstream.headers.get('content-type')||'application/octet-stream','cache-control':'no-store'});return res.end(data)
-  }catch{return res.writeHead(502).end('Reference unavailable')}
- }
+ // Mirror the original public navigation and assets without replacing them with a new template.
+ if(method==='GET' && !url.startsWith('/api/') && await referenceSkin(req,res,url))return;
  res.writeHead(404);res.end('Not Found');
 }).listen(port,'0.0.0.0',()=>console.log('Westview CMS listening '+port));
