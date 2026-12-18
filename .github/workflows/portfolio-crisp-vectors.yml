@@ -1,0 +1,41 @@
+name: Publish crisp portfolio logo vectors
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'assets/portfolio-crisp-vectors.lzma.b64'
+      - '.github/workflows/portfolio-crisp-vectors.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode approved high-resolution vector logos
+        run: |
+          python - <<'PY'
+          import base64,lzma,json
+          from pathlib import Path
+          source=Path('assets/portfolio-crisp-vectors.lzma.b64')
+          if not source.exists():
+              print('vector data not yet provided')
+              raise SystemExit(0)
+          logos=json.loads(lzma.decompress(base64.b64decode(source.read_text())))
+          expected={'kbank.svg','green-optics.svg','dabeeo.svg','livsmed.svg','makinarocks.svg','brils.svg','bigwave-robotics.svg','rznomics.svg','jntg.svg'}
+          assert logos.keys()==expected, (logos.keys(),expected)
+          output=Path('public/assets/portfolio-crisp')
+          output.mkdir(parents=True,exist_ok=True)
+          for filename,markup in logos.items():
+              assert markup.startswith('<svg') and markup.endswith('</svg>')
+              (output/filename).write_text(markup)
+              print(filename,len(markup))
+          PY
+      - name: Commit logo vectors
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add public/assets/portfolio-crisp
+          git diff --cached --quiet || (git commit -m "Publish sharp white vector logos for Portfolio" && git push)
