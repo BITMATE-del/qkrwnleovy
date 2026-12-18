@@ -1,0 +1,30 @@
+name: Install Westview Portfolio Images
+on:
+  push:
+    branches: [main]
+    paths:
+      - assets/portfolio-nine-logos.tar.gz.b64
+      - .github/workflows/install-portfolio.yml
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install supplied logo assets
+        run: |
+          set -euo pipefail
+          base64 -d assets/portfolio-nine-logos.tar.gz.b64 | tar -xz
+          test "$(find public/assets/portfolio -type f -name '*.webp' | wc -l)" -eq 9
+          file public/assets/portfolio/*.webp
+      - name: Commit assets
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/assets/portfolio
+          if ! git diff --cached --quiet; then
+            git commit -m "Install nine portfolio company logos"
+            git push
+          fi
