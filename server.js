@@ -133,6 +133,58 @@ const referenceSkin=async(req,res,url)=>{
     })();
    </script>`;
    html=html.includes('</body>')?html.replace('</body>',hideVimeo+'</body>'):html+hideVimeo;
+   if(/^\\/kor\\/team\\/?$/.test(requestPath)){
+    const teamPeople=JSON.stringify([...config.people].sort((a,b)=>{const r={'본부장':0,'부장':1,'과장':2,'팀장':3};return (r[a.role]??9)-(r[b.role]??9)})).replace(/</g,'\\u003c');
+    const teamScript=`<script id="westview-team-data-only">
+    (() => {
+     const people=${teamPeople};
+     const adapt=()=>{
+       // Keep the original WordPress/WPBakery/SALIENT team page and all its classes and animations.
+       // Remove only the CEO / Vice Chairman profile sections, not the Team heading or site framework.
+       for(const name of ['박기호','구본천']){
+         document.querySelectorAll('h2.fpm').forEach(h=>{
+           if(h.textContent.trim()!==name)return;
+           const row=h.closest('.wpb_row.full-width-content');
+           if(row)row.remove();
+         });
+       }
+       const originals=['안근영','박중건','채두석','구중회','오승윤','김민성','오성인','이충일','장홍석','최현중','강동철','김기헌','박지형','신승희','정성욱','정성원','정재영','최재훈','홍충수','정민식','윤성민','이수정','이승희','허강우','김명의','김영준','박기원'];
+       const cards=[];
+       for(const name of originals){
+         const h=Array.from(document.querySelectorAll('h2.fpm')).find(x=>x.textContent.trim()===name);
+         if(!h)continue;
+         const col=h.closest('.vc_col-sm-4');
+         if(col&&!cards.includes(col))cards.push(col);
+       }
+       cards.forEach((col,i)=>{
+         if(i>=people.length){col.remove();return;}
+         const p=people[i],heading=col.querySelector('h2.fpm'),role=col.querySelector('h3.fpm');
+         if(heading)heading.textContent=p.name;
+         if(role)role.textContent=p.role;
+         const box=col.querySelector('.nectar-fancy-box');
+         if(box){
+           const bg=box.querySelector('.box-bg');
+           if(bg&&p.photo){
+             bg.setAttribute('data-nectar-img-src',p.photo);
+             bg.style.backgroundImage='url("'+p.photo.replace(/["\\]/g,'')+'")';
+             bg.style.backgroundPosition='center top';
+             bg.style.backgroundSize='cover';
+           }
+           box.querySelectorAll('.heading-wrap ul').forEach(ul=>{ul.innerHTML=p.bio?'<li></li>':'';if(p.bio)ul.firstElementChild.textContent=p.bio;});
+           box.querySelectorAll('img').forEach(img=>{if(p.photo){img.src=p.photo;img.removeAttribute('srcset')}});
+         }
+       });
+       // Preserve the original three-column layout; remove rows that no longer have any people.
+       document.querySelectorAll('.wpb_row.full-width-content').forEach(row=>{
+         if(row.querySelector('.team-position-title')&&!row.querySelector('.vc_col-sm-4 h2.fpm')&&!row.querySelector('h1.fpr'))row.remove();
+       });
+       document.querySelectorAll('h1.fpm').forEach(h=>{if(h.textContent.trim()==='LB Investment')h.textContent='WESTVIEW PARTNERS'});
+     };
+     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',adapt,{once:true});else adapt();
+    })();
+    </script>`;
+    html=html.includes('</body>')?html.replace('</body>',teamScript+'</body>'):html+teamScript;
+   }
    const profile=JSON.stringify(config).replace(/</g,'\\u003c');
    const script=`<script id="westview-brand-overlay">
     (()=>{const c=${profile},logo=c.brand?.logo||'/assets/westview-logo.svg';
@@ -204,7 +256,7 @@ http.createServer(async(req,res)=>{
   const name=url.substring('/uploads/'.length);if(!/^[a-f0-9]{40}\.(png|jpg|webp)$/.test(name))return res.writeHead(404).end();
   try{let data=await readFile(path.join(root,'uploads',name));res.writeHead(200,{'content-type':mediaTypes[path.extname(name)],'x-content-type-options':'nosniff','cache-control':'public,max-age=31536000,immutable'});return res.end(data)}catch{return res.writeHead(404).end()}
  }
- if(method==='GET' && ['/kor/team/','/kor/team','/team','/team/'].includes(url)) {res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});return res.end(renderWestviewTeam())}
+ if(method==='GET' && ['/team','/team/'].includes(url)){res.writeHead(302,{'location':'/kor/team/'});return res.end()}
  if(url==='/westview'||url==='/westview/') {res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});return res.end(view())}
  if(url==='/'||url==='/index.html') {if(await referenceSkin(req,res,url))return;res.writeHead(502,{'content-type':'text/plain; charset=utf-8'});return res.end('원본 홈페이지를 불러올 수 없습니다.')}
 
