@@ -179,6 +179,50 @@ const referenceSkin=async(req,res,url)=>{
      '<link rel="apple-touch-icon" href="'+brandLogo+'">'+
      '<meta name="msapplication-TileImage" content="'+brandLogo+'">');
 
+   // Apply Westview metadata at response time, so browser tabs, search engines and link
+   // preview crawlers all see the correct brand without waiting for client JavaScript.
+   const publicOrigin='https://westviewpartners.co.kr';
+   const pagePath=(url==='/'||url==='/index.html')?'/':url;
+   const absolutePage=publicOrigin+pagePath;
+   const pageLabels=[
+     ['team','Team'],['portfolio','Portfolio'],['company','Company'],
+     ['ir-news','IR'],['ir','IR'],['contact','Contact']
+   ];
+   const segment=pagePath.toLowerCase().split('/').filter(Boolean);
+   const section=pageLabels.find(x=>segment.includes(x[0]))?.[1]||'Home';
+   const brandName=String(config.brand?.korean||'웨스트뷰파트너스');
+   const seoTitle=(section==='Home'?brandName:section+' | '+brandName);
+   const seoDescription=brandName+' 공식 홈페이지. 회사 소개, 팀, 포트폴리오 및 소식을 확인하세요.';
+   const ogImage=publicOrigin+'/assets/westview-og.png';
+   const encodeHtml=v=>String(v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+   // Strip inherited WP/SEO tags rather than leaving conflicting original values.
+   html=html.replace(/<title\\b[^>]*>[\\s\\S]*?<\\/title>/gi,'');
+   html=html.replace(/<meta\\b[^>]*>/gi,tag=>{
+     if(/(?:name|property)\\s*=\\s*['"](?:description|og:(?:title|description|image|image:secure_url|url|site_name|type)|twitter:(?:title|description|image|card))['"]/i.test(tag))return '';
+     if(/name\\s*=\\s*['"](?:msapplication-TileImage|application-name|apple-mobile-web-app-title)['"]/i.test(tag))return '';
+     return tag;
+   });
+   html=html.replace(/<link\\b[^>]*>/gi,tag=>/rel\\s*=\\s*['"]canonical['"]/i.test(tag)?'':tag);
+   const headMetadata=[
+     '<title>'+encodeHtml(seoTitle)+'</title>',
+     '<meta name="description" content="'+encodeHtml(seoDescription)+'">',
+     '<meta name="application-name" content="'+encodeHtml(brandName)+'">',
+     '<meta name="apple-mobile-web-app-title" content="'+encodeHtml(brandName)+'">',
+     '<link rel="canonical" href="'+encodeHtml(absolutePage)+'">',
+     '<meta property="og:type" content="website">',
+     '<meta property="og:site_name" content="'+encodeHtml(brandName)+'">',
+     '<meta property="og:title" content="'+encodeHtml(seoTitle)+'">',
+     '<meta property="og:description" content="'+encodeHtml(seoDescription)+'">',
+     '<meta property="og:url" content="'+encodeHtml(absolutePage)+'">',
+     '<meta property="og:image" content="'+encodeHtml(ogImage)+'">',
+     '<meta property="og:image:secure_url" content="'+encodeHtml(ogImage)+'">',
+     '<meta name="twitter:card" content="summary_large_image">',
+     '<meta name="twitter:title" content="'+encodeHtml(seoTitle)+'">',
+     '<meta name="twitter:description" content="'+encodeHtml(seoDescription)+'">',
+     '<meta name="twitter:image" content="'+encodeHtml(ogImage)+'">'
+   ].join('');
+   html=html.replace(/<head[^>]*>/i,head=>head+headMetadata);
+
    // Keep the approved site layout; only suppress inaccessible Vimeo media.
    // CSS prevents the Vimeo error screen from flashing before JS runs.
    const vimeoCSS='<style id="westview-hide-vimeo">iframe[src*="player.vimeo.com"],iframe[data-src*="player.vimeo.com"]{display:none!important;visibility:hidden!important}</style>';
