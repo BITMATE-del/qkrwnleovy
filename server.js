@@ -14,11 +14,24 @@ const fallback=await readFile(new URL('./index.html',import.meta.url));
 const mediaTypes={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.svg':'image/svg+xml','.gif':'image/gif','.woff':'font/woff','.woff2':'font/woff2','.ttf':'font/ttf','.otf':'font/otf','.mp4':'video/mp4','.webm':'video/webm','.ico':'image/x-icon','.pdf':'application/pdf'};
 const westviewTeamSeed=[{"name":"주동준","role":"본부장","bio":"","photo":"/assets/team/ju-dongjun.webp"},{"name":"김정환","role":"부장","bio":"","photo":"/assets/team/kim-junghwan.webp"},{"name":"장현우","role":"부장","bio":"","photo":"/assets/team/jang-hyunwoo.webp"},{"name":"황금민","role":"부장","bio":"","photo":"/assets/team/hwang-geummin.webp"},{"name":"박기범","role":"과장","bio":"","photo":"/assets/team/park-gibeom.webp"},{"name":"김동규","role":"팀장","bio":"","photo":"/assets/team/kim-donggyu.webp"},{"name":"김민종","role":"팀장","bio":"","photo":"/assets/team/kim-minjong.webp"},{"name":"김영진","role":"팀장","bio":"","photo":"/assets/team/kim-youngjin.webp"},{"name":"최두연","role":"팀장","bio":"","photo":"/assets/team/choi-duyeon.webp"},{"name":"현수인","role":"팀장","bio":"","photo":"/assets/team/hyun-suin.webp"}];
 const westviewAdditionalTeam=[{"name":"양학선","role":"팀장","bio":"","photo":"/assets/team/yang-hakseon.webp"},{"name":"김인호","role":"팀장","bio":"","photo":"/assets/team/kim-inho.webp"},{"name":"김진석","role":"팀장","bio":"","photo":"/assets/team/kim-jinseok.webp"},{"name":"이재성","role":"팀장","bio":"","photo":"/assets/team/lee-jaeseong.webp"}];
+const footerDefaults={
+ siteTitle:'Site',
+ links:[
+  {label:'Company',href:'/kor/company/'},
+  {label:'Team',href:'/kor/team/'},
+  {label:'Portfolio',href:'/kor/portfolio/'},
+  {label:'IR',href:'/kor/ir-news/'}
+ ],
+ seoul:{title:'Seoul',addressKo:'서울특별시 강남구 테헤란로 512 신안빌딩 13층',addressEn:'13F, 512 Teheran-ro, Gangnam-gu, Seoul, Republic of Korea',phone:'+82 2 3467 0500',email:'lbadmin@lbinvestment.com'},
+ shanghai:{title:'Shanghai',address:'Room 5116 Raffles City,\n268 Xizang Road (M),\nShanghai 200001, China.'},
+ copyright:'© 2026. 웨스트뷰파트너스',
+ language:{label:'ENG',href:'/eng/'}
+};
 const defaults={
  brand:{name:'WESTVIEW PARTNERS',korean:'웨스트뷰파트너스',description:'Investment & Growth Partners',accent:'#06477f',logo:'/assets/westview-logo.svg'},
  home:{headline:'Investing in the Future',subtitle:'Westview Partners',buttonText:'Discover More',buttonHref:'#about',image:'',videoUrl:''},
  company:{about:'',address:'',phone:'',email:'',footer:'© Westview Partners. All rights reserved.',affiliation:''},
- people:[...westviewTeamSeed,...westviewAdditionalTeam],sections:[{title:'About Westview Partners',body:''}]
+ people:[...westviewTeamSeed,...westviewAdditionalTeam],sections:[{title:'About Westview Partners',body:''}],footer:structuredClone(footerDefaults)
 };
 let config=structuredClone(defaults), pwHash=initialAuth.hash, pwSalt=initialAuth.salt;
 const attempts=new Map();
@@ -32,13 +45,28 @@ const load=async()=>{await mkdir(root,{recursive:true});await mkdir(path.join(ro
 const normalize=x=>{
  const clean=(v,n=1000)=>String(v??'').slice(0,n);
  const url=v=>{const s=clean(v,2048);return s.startsWith('/uploads/')||s.startsWith('/assets/team/')||s==='/assets/westview-logo.svg'||/^https:\/\//.test(s)?s:''};
+ const footerHref=v=>{const h=clean(v,400).trim();return /^\/(?!\/)[a-zA-Z0-9/_#?=&.%-]*$/.test(h)||/^https:\/\/[a-zA-Z0-9.-]+(?:\/[a-zA-Z0-9/_#?=&.%-]*)?$/.test(h)?h:'#'};
  const color=v=>/^#[0-9a-f]{6}$/i.test(v)?v:'#1b3446';
  return {
  brand:{name:clean(x?.brand?.name,100),korean:clean(x?.brand?.korean,100),description:clean(x?.brand?.description,500),accent:color(x?.brand?.accent),logo:url(x?.brand?.logo)||'/assets/westview-logo.svg'},
  home:{headline:clean(x?.home?.headline,250),subtitle:clean(x?.home?.subtitle,1000),buttonText:clean(x?.home?.buttonText,60),buttonHref:clean(x?.home?.buttonHref,200),image:url(x?.home?.image),videoUrl:url(x?.home?.videoUrl)},
  company:Object.fromEntries(['about','address','phone','email','footer','affiliation'].map(k=>[k,clean(x?.company?.[k],3000)])),
  people:(Array.isArray(x?.people)?x.people:[]).slice(0,120).map(p=>({name:clean(p.name,100),role:clean(p.role,100),bio:clean(p.bio,2500),photo:url(p.photo)})),
- sections:(Array.isArray(x?.sections)?x.sections:[]).slice(0,40).map(s=>({title:clean(s.title,160),body:clean(s.body,10000)}))
+ sections:(Array.isArray(x?.sections)?x.sections:[]).slice(0,40).map(s=>({title:clean(s.title,160),body:clean(s.body,10000)})),
+ footer:{
+ siteTitle:clean(x?.footer?.siteTitle??footerDefaults.siteTitle,100),
+ links:footerDefaults.links.map((row,i)=>({label:clean(x?.footer?.links?.[i]?.label??row.label,100),href:footerHref(x?.footer?.links?.[i]?.href??row.href)})),
+ seoul:{
+  title:clean(x?.footer?.seoul?.title??footerDefaults.seoul.title,100),
+  addressKo:clean(x?.footer?.seoul?.addressKo??footerDefaults.seoul.addressKo,1000),
+  addressEn:clean(x?.footer?.seoul?.addressEn??footerDefaults.seoul.addressEn,1000),
+  phone:clean(x?.footer?.seoul?.phone??footerDefaults.seoul.phone,100),
+  email:clean(x?.footer?.seoul?.email??footerDefaults.seoul.email,150)
+ },
+ shanghai:{title:clean(x?.footer?.shanghai?.title??footerDefaults.shanghai.title,100),address:clean(x?.footer?.shanghai?.address??footerDefaults.shanghai.address,1200)},
+ copyright:clean(x?.footer?.copyright??footerDefaults.copyright,300),
+ language:{label:clean(x?.footer?.language?.label??footerDefaults.language.label,60),href:footerHref(x?.footer?.language?.href??footerDefaults.language.href)}
+}
  }};
 const writeSafe=async(file,contents)=>{let tmp=file+'.'+crypto.randomBytes(6).toString('hex')+'.tmp';await writeFile(tmp,contents,{mode:0o600});await rename(tmp,file)};
 const sign=payload=>crypto.createHmac('sha256',secret).update(payload).digest('base64url');
@@ -224,6 +252,10 @@ const referenceSkin=async(req,res,url)=>{
    html=html.replace(/<head[^>]*>/i,head=>head+hideContactNav);
    const removeContactNav=`<script id="wv-remove-contact-nav">(()=>{const remove=()=>{document.querySelectorAll('header nav a,#slide-out-widget-area a,.off-canvas-menu-container a').forEach(a=>{const href=a.getAttribute('href')||'';if(/\\/(?:kor|eng)\\/contact\\/?(?:$|[?#])/.test(href)||a.textContent.trim().toLowerCase()==='contact'){const li=a.closest('li');(li||a).remove()}})};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',remove,{once:true});else remove()})()</script>`;
    html=html.includes('</body>')?html.replace('</body>',removeContactNav+'</body>'):html+removeContactNav;
+   // Separate footer content bindings from original site layout/styles.
+   const footerPayload=JSON.stringify(config.footer||footerDefaults).replace(/</g,'\\u003c');
+   const footerIntegration='<script>window.__WV_FOOTER='+footerPayload+';</script><script src="/assets/westview-footer.js" defer></script>';
+   html=html.includes('</body>')?html.replace('</body>',footerIntegration+'</body>'):html+footerIntegration;
    const profile=JSON.stringify(config).replace(/</g,'\\u003c');
    const script=`<script id="westview-brand-overlay">
     (()=>{const c=${profile},logo=c.brand?.logo||'/assets/westview-logo.svg';
