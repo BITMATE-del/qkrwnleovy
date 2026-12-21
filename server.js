@@ -13,11 +13,12 @@ const adminHTML=await readFile(new URL('./admin.html',import.meta.url));
 const fallback=await readFile(new URL('./index.html',import.meta.url));
 const mediaTypes={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.svg':'image/svg+xml','.gif':'image/gif','.woff':'font/woff','.woff2':'font/woff2','.ttf':'font/ttf','.otf':'font/otf','.mp4':'video/mp4','.webm':'video/webm','.ico':'image/x-icon','.pdf':'application/pdf'};
 const westviewTeamSeed=[{"name":"주동준","role":"본부장","bio":"","photo":"/assets/team/ju-dongjun.webp"},{"name":"김정환","role":"부장","bio":"","photo":"/assets/team/kim-junghwan.webp"},{"name":"장현우","role":"부장","bio":"","photo":"/assets/team/jang-hyunwoo.webp"},{"name":"황금민","role":"부장","bio":"","photo":"/assets/team/hwang-geummin.webp"},{"name":"박기범","role":"과장","bio":"","photo":"/assets/team/park-gibeom.webp"},{"name":"김동규","role":"팀장","bio":"","photo":"/assets/team/kim-donggyu.webp"},{"name":"김민종","role":"팀장","bio":"","photo":"/assets/team/kim-minjong.webp"},{"name":"김영진","role":"팀장","bio":"","photo":"/assets/team/kim-youngjin.webp"},{"name":"최두연","role":"팀장","bio":"","photo":"/assets/team/choi-duyeon.webp"},{"name":"현수인","role":"팀장","bio":"","photo":"/assets/team/hyun-suin.webp"}];
+const westviewAdditionalTeam=[{"name":"양학선","role":"팀장","bio":"","photo":"/assets/team/yang-hakseon.webp"},{"name":"김인호","role":"팀장","bio":"","photo":"/assets/team/kim-inho.webp"},{"name":"김진석","role":"팀장","bio":"","photo":"/assets/team/kim-jinseok.webp"},{"name":"이재성","role":"팀장","bio":"","photo":"/assets/team/lee-jaeseong.webp"}];
 const defaults={
  brand:{name:'WESTVIEW PARTNERS',korean:'웨스트뷰파트너스',description:'Investment & Growth Partners',accent:'#06477f',logo:'/assets/westview-logo.svg'},
  home:{headline:'Investing in the Future',subtitle:'Westview Partners',buttonText:'Discover More',buttonHref:'#about',image:'',videoUrl:''},
  company:{about:'',address:'',phone:'',email:'',footer:'© Westview Partners. All rights reserved.',affiliation:''},
- people:westviewTeamSeed,sections:[{title:'About Westview Partners',body:''}]
+ people:[...westviewTeamSeed,...westviewAdditionalTeam],sections:[{title:'About Westview Partners',body:''}]
 };
 let config=structuredClone(defaults), pwHash=initialAuth.hash, pwSalt=initialAuth.salt;
 const attempts=new Map();
@@ -74,6 +75,17 @@ try {
  await writeSafe(path.join(root,'westview-team-v1.done'),'2026-12-18');
 }
 
+
+// Add requested four team members once, preserving prior user/admin edits.
+try {
+ await readFile(path.join(root,'westview-team-v3-four-added.done'),'utf8');
+} catch (err) {
+ if(err.code!=='ENOENT')throw err;
+ const present=new Set((config.people||[]).map(x=>x.name));
+ for(const p of westviewAdditionalTeam)if(!present.has(p.name))config.people.push(structuredClone(p));
+ await writeSafe(dbPath,JSON.stringify(config,null,2));
+ await writeSafe(path.join(root,'westview-team-v3-four-added.done'),new Date().toISOString());
+}
 
 // Repair previously discarded local team image paths without overwriting custom admin images.
 try {
