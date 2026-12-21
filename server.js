@@ -254,7 +254,7 @@ const referenceSkin=async(req,res,url)=>{
    html=html.includes('</body>')?html.replace('</body>',removeContactNav+'</body>'):html+removeContactNav;
    // Separate footer content bindings from original site layout/styles.
    const footerPayload=JSON.stringify(config.footer||footerDefaults).replace(/</g,'\\u003c');
-   const footerIntegration='<script>window.__WV_FOOTER='+footerPayload+';</script><script src="/assets/westview-footer.js" defer></script>';
+   const footerIntegration='<script>window.__WV_FOOTER='+footerPayload+';window.__WV_FOOTER_BRAND='+JSON.stringify({logo:config.brand?.logo||'/assets/westview-logo.svg'}).replace(/</g,'\\u003c')+';</script><script src="/assets/westview-footer.js" defer></script>';
    html=html.includes('</body>')?html.replace('</body>',footerIntegration+'</body>'):html+footerIntegration;
    const profile=JSON.stringify(config).replace(/</g,'\\u003c');
    const script=`<script id="westview-brand-overlay">
