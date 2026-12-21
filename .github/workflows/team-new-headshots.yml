@@ -13,18 +13,19 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Decode four uploaded team photos
+      - name: Decode the four user-supplied portrait photos
         run: |
           set -euo pipefail
           mkdir -p public/assets/team
-          for file in assets/team-new/*.b64; do
-            base64 --decode "$file" > "public/assets/team/$(basename "$file" .b64)"
+          base64 --decode assets/team-new/team_four_add.tar.gz.b64 | tar -xz -C public/assets/team
+          for name in yang-hakseon kim-inho kim-jinseok lee-jaeseong; do
+            file="public/assets/team/$name.webp"
+            test -s "$file"
+            file "$file" | grep -q Web/P
           done
-          file public/assets/team/{yang-hakseon,kim-inho,kim-jinseok,lee-jaeseong}.webp
-          test "$(find assets/team-new -maxdepth 1 -name '*.b64' | wc -l)" -eq 4
-      - name: Commit images to repository
+      - name: Commit new team photos
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/assets/team
-          git diff --cached --quiet || (git commit -m "Install four supplied Westview employee photos" && git push)
+          git diff --cached --quiet || (git commit -m "Install four Westview employee photo assets" && git push)
