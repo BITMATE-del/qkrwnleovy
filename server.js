@@ -166,7 +166,10 @@ const referenceSkin=async(req,res,url)=>{
    for(const oldAsset of [
      '/wp-content/uploads/2024/02/logo.png',
      '/wp-content/uploads/2024/03/cropped-lbp-100x100.png',
-     '/wp-content/uploads/2024/03/cropped-lbp-300x300.png'
+     '/wp-content/uploads/2024/03/cropped-lbp-300x300.png',
+     '/wp-content/uploads/2024/03/lb2.png',
+     '/wp-content/uploads/2024/03/lb2-300x103.png',
+     '/wp-content/uploads/2024/03/lb2-768x263.png'
    ])html=html.split(oldAsset).join(brandLogo);
    // Link rel=icon / touch icon may come from WordPress as well.
    html=html.replace(/<link[^>]+rel=['"](?:icon|apple-touch-icon|shortcut icon)['"][^>]*>/gi,'');
@@ -278,7 +281,7 @@ const referenceSkin=async(req,res,url)=>{
    (() => {
      const c=${profile};
      const logo=c.brand?.logo||'/assets/westview-logo.svg';
-     const oldPath=/\\/(?:wp-content\\/uploads\\/2024\\/(?:02\\/logo\\.png|03\\/cropped-lbp-(?:100x100|300x300)\\.png))/i;
+     const oldPath=/\\/(?:wp-content\\/uploads\\/2024\\/(?:02\\/logo\\.png|03\\/(?:cropped-lbp-(?:100x100|300x300)|lb2(?:-300x103|-768x263)?)\\.png))/i;
      const oldName=/LB\\s*Investment|LB인베스트먼트|LBInvestment/i;
      const isOldLogo=(v)=>oldPath.test(String(v||''));
      const fixImg=(img)=>{
@@ -343,7 +346,7 @@ http.createServer(async(req,res)=>{
  const method=req.method||'GET';const route=(req.url||'/').split('?')[0];
  let url;try{url=decodeURIComponent(route)}catch{return json(res,400,{error:'잘못된 경로'})}
  // Never proxy the deprecated LB logo/favicons from any local entry path or hostname.
- if(method==='GET'&&new Set(['/wp-content/uploads/2024/02/logo.png','/wp-content/uploads/2024/03/cropped-lbp-100x100.png','/wp-content/uploads/2024/03/cropped-lbp-300x300.png']).has(url)){
+ if(method==='GET'&&new Set(['/wp-content/uploads/2024/02/logo.png','/wp-content/uploads/2024/03/cropped-lbp-100x100.png','/wp-content/uploads/2024/03/cropped-lbp-300x300.png','/wp-content/uploads/2024/03/lb2.png','/wp-content/uploads/2024/03/lb2-300x103.png','/wp-content/uploads/2024/03/lb2-768x263.png']).has(url)){
    res.writeHead(302,{'location':config.brand?.logo||'/assets/westview-logo.svg','cache-control':'no-store'});
    return res.end();
  }
