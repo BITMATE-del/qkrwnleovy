@@ -2,7 +2,7 @@ name: Verify Westview CMS
 on:
   push:
     branches: [main]
-    paths: ['server.js','admin.html','package.json','.github/workflows/verify-cms.yml']
+    paths: ['server.js','admin.html','public/assets/westview-footer.js','package.json','.github/workflows/verify-cms.yml']
   workflow_dispatch:
 jobs:
   test:
@@ -16,6 +16,7 @@ jobs:
       - name: Validate backend and inline admin JS
         run: |
           node --check server.js
+          node --check public/assets/westview-footer.js
           node --input-type=module - <<'JS'
           import {readFileSync} from 'node:fs';
           const html=readFileSync('admin.html','utf8');
@@ -35,9 +36,10 @@ jobs:
           curl -fsS http://127.0.0.1:3000/admin -o /tmp/admin.html
           curl -fsS http://127.0.0.1:3000/ -o /tmp/public.html
           curl -fsS http://127.0.0.1:3000/api/site-config -o /tmp/config.json
+          grep -q 'data-tab="footer"' /tmp/admin.html
           grep -q 'WESTVIEW PARTNERS' /tmp/admin.html
           grep -q 'WESTVIEW PARTNERS' /tmp/public.html
-          node -e "const x=require('/tmp/config.json');if(!x.config.brand.name)process.exit(1)"
+          node -e "const x=require('/tmp/config.json');if(!x.config.brand.name||!x.config.footer?.links?.length||!x.config.footer?.seoul?.title)process.exit(1)"
           STATUS=$(curl -s -o /tmp/denied.json -w '%{http_code}' http://127.0.0.1:3000/api/admin/config)
           test "$STATUS" = "401"
           node - <<'JS'
@@ -55,6 +57,8 @@ jobs:
           }
           console.log('All 14 team portraits available and assigned');
           JS
+          curl -fsS http://127.0.0.1:3000/assets/westview-footer.js -o /tmp/footer-js.txt
+          grep -q '__WV_FOOTER' /tmp/footer-js.txt
           curl -fsS http://127.0.0.1:3000/assets/team/ju-dongjun.webp -o /tmp/team-image.webp
           cmp /tmp/team-image.webp public/assets/team/ju-dongjun.webp
           curl -fsS --max-time 20 http://127.0.0.1:3000/kor/team/ -o /tmp/team-page.html
