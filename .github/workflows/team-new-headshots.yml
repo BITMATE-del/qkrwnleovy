@@ -1,0 +1,30 @@
+name: Install four new Westview team headshots
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'assets/team-new/*.b64'
+      - '.github/workflows/team-new-headshots.yml'
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode four uploaded team photos
+        run: |
+          set -euo pipefail
+          mkdir -p public/assets/team
+          for file in assets/team-new/*.b64; do
+            base64 --decode "$file" > "public/assets/team/$(basename "$file" .b64)"
+          done
+          file public/assets/team/{yang-hakseon,kim-inho,kim-jinseok,lee-jaeseong}.webp
+          test "$(find assets/team-new -maxdepth 1 -name '*.b64' | wc -l)" -eq 4
+      - name: Commit images to repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/assets/team
+          git diff --cached --quiet || (git commit -m "Install four supplied Westview employee photos" && git push)
