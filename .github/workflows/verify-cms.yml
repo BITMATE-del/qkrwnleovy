@@ -76,6 +76,18 @@ jobs:
             fi
             grep -q '/assets/westview-logo.svg' /tmp/current-page.html
           done
+          # Company body has a second, standalone LB brand (lb2.png) next to PRI.
+          # Replace only the old brand and retain the PRI accreditation asset.
+          curl -fsS --max-time 30 http://127.0.0.1:3000/kor/company/ -o /tmp/company-logo-check.html
+          if grep -Eq 'lb2(-300x103|-768x263)?[.]png' /tmp/company-logo-check.html; then
+            echo "Company legacy ethics logo still present"; exit 1
+          fi
+          grep -q '/assets/westview-logo.svg' /tmp/company-logo-check.html
+          grep -q 'PRI.png' /tmp/company-logo-check.html
+          for legacy in lb2.png lb2-300x103.png lb2-768x263.png; do
+            curl -sS -D /tmp/ethics-logo-headers -o /dev/null "http://127.0.0.1:3000/wp-content/uploads/2024/03/$legacy"
+            grep -qi 'location: /assets/westview-logo.svg' /tmp/ethics-logo-headers
+          done
           # Verify the browser-executed overlay parses (server.js syntax alone is insufficient).
           node - <<'JS'
           const fs=require('node:fs');
