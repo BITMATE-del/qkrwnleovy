@@ -159,6 +159,23 @@ const referenceSkin=async(req,res,url)=>{
    // Keep all reference CSS/JS/media, and route page navigation through Westview domain.
    html=html.split('https://lbinvestment.com').join('').split('http://lbinvestment.com').join('').split('https://www.lbinvestment.com').join('');
    if(url==='/'||url==='/index.html')html=html.replace(/<head[^>]*>/i,match=>match+'<base href="/kor/">');
+
+   // Rewrite the original WordPress logo at the HTML-source level, before any lazy loading.
+   // These exact original assets are branding only, not company portfolio images.
+   const brandLogo=config.brand?.logo||'/assets/westview-logo.svg';
+   for(const oldAsset of [
+     '/wp-content/uploads/2024/02/logo.png',
+     '/wp-content/uploads/2024/03/cropped-lbp-100x100.png',
+     '/wp-content/uploads/2024/03/cropped-lbp-300x300.png'
+   ])html=html.split(oldAsset).join(brandLogo);
+   // Link rel=icon / touch icon may come from WordPress as well.
+   html=html.replace(/<link[^>]+rel=['"](?:icon|apple-touch-icon|shortcut icon)['"][^>]*>/gi,'');
+   html=html.replace(/<meta[^>]+name=['"]msapplication-TileImage['"][^>]*>/gi,'');
+   html=html.replace(/<head[^>]*>/i,head=>head+
+     '<link rel="icon" type="image/svg+xml" href="'+brandLogo+'">'+
+     '<link rel="apple-touch-icon" href="'+brandLogo+'">'+
+     '<meta name="msapplication-TileImage" content="'+brandLogo+'">');
+
    // Keep the approved site layout; only suppress inaccessible Vimeo media.
    // CSS prevents the Vimeo error screen from flashing before JS runs.
    const vimeoCSS='<style id="westview-hide-vimeo">iframe[src*="player.vimeo.com"],iframe[data-src*="player.vimeo.com"]{display:none!important;visibility:hidden!important}</style>';
@@ -258,25 +275,58 @@ const referenceSkin=async(req,res,url)=>{
    html=html.includes('</body>')?html.replace('</body>',footerIntegration+'</body>'):html+footerIntegration;
    const profile=JSON.stringify(config).replace(/</g,'\\u003c');
    const script=`<script id="westview-brand-overlay">
-    (()=>{const c=${profile},logo=c.brand?.logo||'/assets/westview-logo.svg';
-     const change=()=>{
-      document.title=(document.title||'').replace(/LB\\s*Investment|LB인베스트먼트|LBInvestment/gi,c.brand?.name||'WESTVIEW PARTNERS');
-      document.querySelectorAll('img').forEach(img=>{
-       const alt=(img.getAttribute('alt')||'');
-       const src=img.getAttribute('src')||'';
-       if(/LB\\s*Investment|LB인베스트먼트|LBInvestment/i.test(alt)||/logo.*lb|lb.*logo/i.test(src)){
-        img.setAttribute('src',logo);img.setAttribute('srcset','');img.setAttribute('alt','Westview Partners');
-        img.style.objectFit='contain';img.style.maxWidth='240px';
+   (() => {
+     const c=${profile};
+     const logo=c.brand?.logo||'/assets/westview-logo.svg';
+     const oldPath=/\\/(?:wp-content\\/uploads\\/2024\\/(?:02\\/logo\\.png|03\\/cropped-lbp-(?:100x100|300x300)\\.png))/i;
+     const oldName=/LB\\s*Investment|LB인베스트먼트|LBInvestment/i;
+     const isOldLogo=(v)=>oldPath.test(String(v||''));
+     const fixImg=(img)=>{
+       const attrs=['src','srcset','data-src','data-srcset','data-nectar-img-src','data-lazy-src'];
+       const looksLikeLogo=attrs.some(k=>isOldLogo(img.getAttribute(k)))||
+          (img.closest('#logo,.ftlogo,.img-with-aniamtion-wrap,.v2_logo_area')&&oldName.test(img.getAttribute('alt')||''));
+       if(!looksLikeLogo)return;
+       for(const k of attrs){
+         const value=img.getAttribute(k);
+         if(k==='src'||k==='data-nectar-img-src'||k==='data-src'||k==='data-lazy-src'){
+           if(value!==logo)img.setAttribute(k,logo);
+         }else if(value)img.removeAttribute(k);
        }
-      });
-      const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
-      let node;while(node=walker.nextNode()){
-       if(node.parentElement?.closest('script,style,noscript'))continue;
-       node.textContent=node.textContent.replace(/LB인베스트먼트|LBInvestment|LB Investment/g,c.brand?.korean||'웨스트뷰파트너스');
-      }
+       if(img.getAttribute('alt')!=='Westview Partners')img.setAttribute('alt','Westview Partners');
+       img.style.objectFit='contain';
      };
-     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',change);else change();
-    })();
+     let busy=false;
+     const fix=()=>{
+       if(busy)return;busy=true;
+       try{
+         document.querySelectorAll('img').forEach(fixImg);
+         document.querySelectorAll('source[srcset],source[data-srcset]').forEach(source=>{
+           for(const k of ['srcset','data-srcset'])if(isOldLogo(source.getAttribute(k)))source.setAttribute(k,logo);
+         });
+         document.querySelectorAll('[style*="logo.png"],[data-nectar-img-src*="logo.png"]').forEach(el=>{
+           const bg=el.style?.backgroundImage||'';
+           if(isOldLogo(bg))el.style.backgroundImage='url("'+logo+'")';
+           if(isOldLogo(el.getAttribute('data-nectar-img-src')))el.setAttribute('data-nectar-img-src',logo);
+         });
+         document.querySelectorAll('link[rel*="icon"]').forEach(el=>{
+           if(el.getAttribute('href')!==logo)el.setAttribute('href',logo);
+         });
+         if(oldName.test(document.title))document.title=document.title.replace(/LB\\s*Investment|LB인베스트먼트|LBInvestment/gi,c.brand?.name||'WESTVIEW PARTNERS');
+         const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+         let node;while(node=walker.nextNode()){
+           if(node.parentElement?.closest('script,style,noscript'))continue;
+           if(oldName.test(node.textContent))node.textContent=node.textContent.replace(/LB인베스트먼트|LBInvestment|LB Investment/g,c.brand?.korean||'웨스트뷰파트너스');
+         }
+       }finally{busy=false}
+     };
+     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',fix,{once:true});else fix();
+     const observer=new MutationObserver(records=>{
+       if(records.some(r=>r.type==='childList'||['src','srcset','data-src','data-nectar-img-src','style'].includes(r.attributeName))){
+         if(!busy)fix();
+       }
+     });
+     observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['src','srcset','data-src','data-nectar-img-src','style']});
+   })();
    </script>`;
    html=html.includes('</body>')?html.replace('</body>',script+'</body>'):html+script;
    data=Buffer.from(html,'utf8');
@@ -292,6 +342,11 @@ await load();
 http.createServer(async(req,res)=>{
  const method=req.method||'GET';const route=(req.url||'/').split('?')[0];
  let url;try{url=decodeURIComponent(route)}catch{return json(res,400,{error:'잘못된 경로'})}
+ // Never proxy the deprecated LB logo/favicons from any local entry path or hostname.
+ if(method==='GET'&&/^\\/wp-content\\/uploads\\/2024\\/(?:02\\/logo\\.png|03\\/cropped-lbp-(?:100x100|300x300)\\.png)$/.test(url)){
+   res.writeHead(302,{'location':config.brand?.logo||'/assets/westview-logo.svg','cache-control':'no-store'});
+   return res.end();
+ }
  if(url==='/admin'||url==='/admin/'){res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-frame-options':'DENY'});return res.end(adminHTML)}
  if(url==='/api/site-config'&&method==='GET')return json(res,200,{config});
  if(url.startsWith('/api/admin/')){
