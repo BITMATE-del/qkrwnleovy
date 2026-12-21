@@ -27,6 +27,15 @@
     const panel = document.getElementById('slide-out-widget-area');
     if (!panel) return;
 
+    // Existing brand logo in the same footer, without changing its dimensions or wrapper.
+    const logoSrc = window.__WV_FOOTER_BRAND?.logo || '/assets/westview-logo.svg';
+    panel.querySelectorAll('.ft img.img-with-animation').forEach(img => {
+      img.setAttribute('src', logoSrc);
+      img.setAttribute('data-nectar-img-src', logoSrc);
+      img.removeAttribute('srcset');
+      img.alt = 'Westview Partners';
+    });
+
     // Site nav appears in the native off-canvas footer. Replace links only.
     const siteH = officeTitle(panel, 'Site', cfg.siteTitle || 'Site');
     const siteColumn = siteH?.closest('.wpb_column');
