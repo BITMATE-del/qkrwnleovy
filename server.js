@@ -196,13 +196,13 @@ const referenceSkin=async(req,res,url)=>{
    const ogImage=publicOrigin+'/assets/westview-og.png';
    const encodeHtml=v=>String(v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
    // Strip inherited WP/SEO tags rather than leaving conflicting original values.
-   html=html.replace(/<title\\b[^>]*>[\\s\\S]*?<\\/title>/gi,'');
-   html=html.replace(/<meta\\b[^>]*>/gi,tag=>{
-     if(/(?:name|property)\\s*=\\s*['"](?:description|og:(?:title|description|image|image:secure_url|url|site_name|type)|twitter:(?:title|description|image|card))['"]/i.test(tag))return '';
-     if(/name\\s*=\\s*['"](?:msapplication-TileImage|application-name|apple-mobile-web-app-title)['"]/i.test(tag))return '';
+   html=html.replace(/<title\b[^>]*>[\s\S]*?<\/title>/gi,'');
+   html=html.replace(/<meta\b[^>]*>/gi,tag=>{
+     if(/(?:name|property)\s*=\s*['"](?:description|og:(?:title|description|image|image:secure_url|url|site_name|type)|twitter:(?:title|description|image|card))['"]/i.test(tag))return '';
+     if(/name\s*=\s*['"](?:msapplication-TileImage|application-name|apple-mobile-web-app-title)['"]/i.test(tag))return '';
      return tag;
    });
-   html=html.replace(/<link\\b[^>]*>/gi,tag=>/rel\\s*=\\s*['"]canonical['"]/i.test(tag)?'':tag);
+   html=html.replace(/<link\b[^>]*>/gi,tag=>/rel\s*=\s*['"]canonical['"]/i.test(tag)?'':tag);
    const headMetadata=[
      '<title>'+encodeHtml(seoTitle)+'</title>',
      '<meta name="description" content="'+encodeHtml(seoDescription)+'">',
