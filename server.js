@@ -343,7 +343,7 @@ http.createServer(async(req,res)=>{
  const method=req.method||'GET';const route=(req.url||'/').split('?')[0];
  let url;try{url=decodeURIComponent(route)}catch{return json(res,400,{error:'잘못된 경로'})}
  // Never proxy the deprecated LB logo/favicons from any local entry path or hostname.
- if(method==='GET'&&/^\\/wp-content\\/uploads\\/2024\\/(?:02\\/logo\\.png|03\\/cropped-lbp-(?:100x100|300x300)\\.png)$/.test(url)){
+ if(method==='GET'&&new Set(['/wp-content/uploads/2024/02/logo.png','/wp-content/uploads/2024/03/cropped-lbp-100x100.png','/wp-content/uploads/2024/03/cropped-lbp-300x300.png']).has(url)){
    res.writeHead(302,{'location':config.brand?.logo||'/assets/westview-logo.svg','cache-control':'no-store'});
    return res.end();
  }
