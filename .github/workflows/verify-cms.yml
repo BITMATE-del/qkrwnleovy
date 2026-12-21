@@ -97,4 +97,18 @@ jobs:
           new Function(match[1]);
           console.log('Brand overlay parses successfully');
           JS
+          # HTML SEO and social cards must be branded before browser JavaScript runs.
+          for page in / /kor/company/ /kor/team/ /kor/portfolio/ /kor/ir-news/; do
+            curl -fsS --max-time 30 "http://127.0.0.1:3000$page" -o /tmp/wv-seo-page.html
+            grep -q '<title>.*웨스트뷰파트너스</title>' /tmp/wv-seo-page.html
+            grep -q 'property="og:site_name" content="웨스트뷰파트너스"' /tmp/wv-seo-page.html
+            grep -q 'property="og:image" content="https://westviewpartners.co.kr/assets/westview-og.png"' /tmp/wv-seo-page.html
+            grep -q 'name="twitter:card" content="summary_large_image"' /tmp/wv-seo-page.html
+            if grep -Eiq '(<title>[^<]*LB|property="og:(title|site_name)"[^>]*LB|name="twitter:title"[^>]*LB)' /tmp/wv-seo-page.html; then
+              echo "Original company SEO branding found on $page"; exit 1
+            fi
+          done
+          curl -fsS http://127.0.0.1:3000/assets/westview-og.png -o /tmp/wv-og.png
+          test "$(wc -c < /tmp/wv-og.png)" -gt 3000
+          file /tmp/wv-og.png | grep -q 'PNG image data, 1200 x 630'
           echo "Health checks and team photo checks passed"
