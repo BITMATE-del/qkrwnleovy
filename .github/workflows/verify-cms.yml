@@ -64,4 +64,25 @@ jobs:
           curl -fsS --max-time 20 http://127.0.0.1:3000/kor/team/ -o /tmp/team-page.html
           grep -q 'westview-team-data-only' /tmp/team-page.html
           grep -q 'nectar-fancy-box' /tmp/team-page.html
+          # Legacy LB assets must never resolve to their old source on either hostname.
+          for asset in /wp-content/uploads/2024/02/logo.png /wp-content/uploads/2024/03/cropped-lbp-100x100.png /wp-content/uploads/2024/03/cropped-lbp-300x300.png; do
+            curl -sS -D /tmp/legacy-logo-headers -o /dev/null "http://127.0.0.1:3000$asset"
+            grep -qi 'location: /assets/westview-logo.svg' /tmp/legacy-logo-headers
+          done
+          for page in /kor/team/ /kor/company/ /kor/portfolio/ /kor/ir-news/; do
+            curl -fsS --max-time 30 "http://127.0.0.1:3000$page" -o /tmp/current-page.html
+            if grep -q '/wp-content/uploads/2024/02/logo.png' /tmp/current-page.html; then
+              echo "Legacy logo leaked into $page"; exit 1
+            fi
+            grep -q '/assets/westview-logo.svg' /tmp/current-page.html
+          done
+          # Verify the browser-executed overlay parses (server.js syntax alone is insufficient).
+          node - <<'JS'
+          const fs=require('node:fs');
+          const html=fs.readFileSync('/tmp/team-page.html','utf8');
+          const match=html.match(/<script id="westview-brand-overlay">([\s\S]*?)<\/script>/);
+          if(!match)throw new Error('Brand overlay missing');
+          new Function(match[1]);
+          console.log('Brand overlay parses successfully');
+          JS
           echo "Health checks and team photo checks passed"
