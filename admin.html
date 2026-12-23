@@ -72,7 +72,7 @@ async function upload(file){if(!file)return;let base64=await new Promise((resolv
 document.addEventListener('change',async e=>{try{let url;if(e.target.id==='logoUpload'){url=await upload(e.target.files[0]);if(url){config.brand.logo=url;$('#logoPreview').src=url}}else if(e.target.id==='heroUpload'){url=await upload(e.target.files[0]);if(url){config.home.image=url;$('#heroPreview').src=url}}else if(e.target.dataset.personPhoto){url=await upload(e.target.files[0]);if(url){config.people[+e.target.dataset.personPhoto].photo=url;renderPeople()}}if(url)$('#status').textContent='파일 업로드 완료. 저장 및 반영을 누르세요.'}catch(err){alert(err.message)}});
 $('#save').onclick=async()=>{try{
  for(const p of config.irPosts||[]){
-   if(!p.title?.trim()||!/^\\d{4}-\\d{2}-\\d{2}$/.test(p.date||'')){openTab('ir');alert('IR 게시물의 제목과 작성일자를 모두 입력해 주세요.');return}
+   if(!p.title?.trim()||!/^\d{4}-\d{2}-\d{2}$/.test(p.date||'')){openTab('ir');alert('IR 게시물의 제목과 작성일자를 모두 입력해 주세요.');return}
  }
  $('#save').disabled=true;
  let r=await api('/api/admin/config',config,'PUT');config=r.config;
