@@ -141,4 +141,30 @@ jobs:
           fi
           grep -q '테스트 서울 주소' /tmp/wv-footer-edited.html
           echo "Admin footer changes are reflected in returned HTML"
+          # IR NEWS must start empty, without the imported LB news rows.
+          curl -fsS --max-time 30 http://127.0.0.1:3000/kor/ir-news/ -o /tmp/ir-empty.html
+          grep -q 'data-westview-ir="true"' /tmp/ir-empty.html
+          grep -q '등록된 게시물이 없습니다.' /tmp/ir-empty.html
+          if grep -q '무신사 118억 베팅' /tmp/ir-empty.html; then
+            echo "Inherited source article leaked into Westview"; exit 1
+          fi
+          kill "$SERVER_PID" || true
+          wait "$SERVER_PID" 2>/dev/null || true
+          node - <<'JS'
+          const fs=require('fs');
+          const file=process.env.DATA_DIR+'/westview-config.json';
+          const c=JSON.parse(fs.readFileSync(file,'utf8'));
+          c.irPosts=[{id:'wv-post-001',title:'웨스트뷰 게시물 테스트',category:'IR 자료',date:'2026-12-02',body:'작성일자를 수정할 수 있는 본문',sourceUrl:''}];
+          fs.writeFileSync(file,JSON.stringify(c));
+          JS
+          node server.js > /tmp/wv-ir-server.log 2>&1 &
+          SERVER_PID=$!
+          sleep 2
+          curl -fsS --max-time 30 http://127.0.0.1:3000/kor/ir-news/ -o /tmp/ir-edited.html
+          grep -q '웨스트뷰 게시물 테스트' /tmp/ir-edited.html
+          grep -q '2026.12.02' /tmp/ir-edited.html
+          if grep -q '무신사 118억 베팅' /tmp/ir-edited.html; then exit 1; fi
+          curl -fsS --max-time 30 'http://127.0.0.1:3000/kor/ir-news/?post=wv-post-001' -o /tmp/ir-detail.html
+          grep -q '작성일자를 수정할 수 있는 본문' /tmp/ir-detail.html
+          echo 'IR news empty/list/detail persistence checks passed'
           echo "Health checks and team photo checks passed"
