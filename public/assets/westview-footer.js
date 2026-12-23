@@ -71,12 +71,7 @@
         const email = String(cfg.seoul?.email || '').trim();
         updateLink(mail, email, email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? 'mailto:' + email : '#');
       }
-      const shanghaiH = officeTitle(panel, 'Shanghai', cfg.shanghai?.title || 'Shanghai');
-      const localCol = shanghaiH?.closest('.wpb_column') || officeCol;
-      const address = Array.from(localCol.querySelectorAll('.nectar-cta h6 .text'))
-        .find(el => el.textContent.includes('Shanghai') || el.closest('.nectar-cta'));
-      text(address, cfg.shanghai?.address ?? '');
-      if (address) address.style.whiteSpace = 'pre-line';
+
     }
 
     // Native lower copyright row; leave all borders and spacing unchanged.
