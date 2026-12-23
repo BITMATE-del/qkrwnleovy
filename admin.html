@@ -8,6 +8,9 @@
 <section data-tab="team" class="hide"><h2>인물 프로필 관리</h2><p class="help">사진 · 이름 · 직함 · 소개 · 노출 순서를 수정하거나 인물을 추가·삭제할 수 있습니다.</p><div id="people"></div><button id="addPerson" class="ghost">+ 인물 추가</button></section>
 <section data-tab="sections" class="hide"><h2>홈페이지 섹션 구성</h2><p class="help">섹션을 추가하거나 제목, 본문, 순서를 수정할 수 있습니다.</p><div id="sections"></div><button id="addSection" class="ghost">+ 섹션 추가</button></section>
 <section data-tab="contact" class="hide"><h2>회사 · 연락처 정보</h2><div class="grid"><div><label>회사 소개</label><textarea data-key="company.about"></textarea><label>주소</label><textarea data-key="company.address"></textarea><label>전화번호</label><input data-key="company.phone"></div><div><label>이메일</label><input data-key="company.email"><label>푸터 문구</label><textarea data-key="company.footer"></textarea><label>본사 및 계열 관계 표시</label><textarea data-key="company.affiliation"></textarea></div></div></section>
+<section data-tab="ir" class="hide"><h2>IR NEWS · 기사 및 공고 관리</h2><p class="help">여기에 저장된 게시물만 홈페이지 IR NEWS에 표시됩니다. 기존 LB 기사·공고는 노출되지 않습니다. 제목, 분류, 작성일자, 본문과 원문 링크를 각각 수정할 수 있습니다.</p>
+<div class="actions"><button type="button" id="irNew">+ 새 게시물 추가</button><button type="button" class="ghost" id="irSave">게시물 저장 및 반영</button><a href="/kor/ir-news/" target="_blank" rel="noopener">공개 IR 페이지 보기</a></div>
+<div class="entry" id="irSummary"></div><div id="irItems"></div></section>
 <section data-tab="footer" class="hide"><h2>홈페이지 하단 · 모바일 메뉴 관리</h2>
 <p class="help">사진에 표시된 사이트 메뉴와 사무소 정보, 하단 저작권·언어 문구를 수정합니다. 빈 메뉴 이름은 화면에서 제외됩니다. 저장 시 공개 홈페이지에 적용됩니다.</p>
 <h3>Site 메뉴</h3>
@@ -27,11 +30,39 @@
 </div></main>
 <script>
 let config={};const $=x=>document.querySelector(x);const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const get=(path)=>path.split('.').reduce((o,k)=>o?.[k],config);const set=(path,value)=>{const ks=path.split('.');let obj=config;ks.slice(0,-1).forEach(k=>{if(obj[k]==null)obj[k]=/^\d+$/.test(ks[ks.indexOf(k)+1]||'')?[]:{};obj=obj[k]});obj[ks.at(-1)]=value};async function api(path,body,method='POST'){let r=await fetch(path,{method,headers:{'content-type':'application/json'},credentials:'same-origin',body:body===undefined?undefined:JSON.stringify(body)});let j=await r.json().catch(()=>({error:'서버 응답 오류'}));if(!r.ok)throw Error(j.error||'요청 오류');return j}
-const tabs=['brand','home','team','sections','contact','footer','security'];const labels=['브랜드·로고','메인 화면','인물·사진','섹션 구성','회사 정보','하단·모바일 메뉴','보안'];$('#tabs').innerHTML=tabs.map((x,i)=>'<button data-go="'+x+'">'+labels[i]+'</button>').join('');function openTab(id){document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('hide',x.dataset.tab!==id));document.querySelectorAll('[data-go]').forEach(x=>x.classList.toggle('on',x.dataset.go===id))}$('#tabs').onclick=e=>e.target.dataset.go&&openTab(e.target.dataset.go);
-function repaint(){document.querySelectorAll('[data-key]').forEach(el=>el.value=get(el.dataset.key)||'');$('#logoPreview').src=config.brand?.logo||'/assets/westview-logo.svg';$('#heroPreview').src=config.home?.image||'';renderPeople();renderSections();openTab('brand')}
+const tabs=['brand','home','team','sections','contact','ir','footer','security'];const labels=['브랜드·로고','메인 화면','인물·사진','섹션 구성','회사 정보','IR 기사관리','하단·모바일 메뉴','보안'];$('#tabs').innerHTML=tabs.map((x,i)=>'<button data-go="'+x+'">'+labels[i]+'</button>').join('');function openTab(id){document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('hide',x.dataset.tab!==id));document.querySelectorAll('[data-go]').forEach(x=>x.classList.toggle('on',x.dataset.go===id))}$('#tabs').onclick=e=>e.target.dataset.go&&openTab(e.target.dataset.go);
+function repaint(){document.querySelectorAll('[data-key]').forEach(el=>el.value=get(el.dataset.key)||'');$('#logoPreview').src=config.brand?.logo||'/assets/westview-logo.svg';$('#heroPreview').src=config.home?.image||'';renderPeople();renderSections();renderIR();openTab('brand')}
 function personCard(p,i){return '<div class="entry" data-person="'+i+'"><div class="grid"><div><img class="photo" src="'+escape(p.photo||'')+'"><label>사진 업로드</label><input type="file" accept="image/png,image/jpeg,image/webp" data-person-photo="'+i+'"></div><div><label>이름</label><input data-pfield="name" value="'+escape(p.name)+'"><label>직함</label><input data-pfield="role" value="'+escape(p.role)+'"><label>소개</label><textarea data-pfield="bio">'+escape(p.bio)+'</textarea><div class="actions"><div><button class="ghost" data-person-move="-1">↑</button> <button class="ghost" data-person-move="1">↓</button></div><button class="danger" data-person-del>삭제</button></div></div></div></div>'}
 function sectionCard(p,i){return '<div class="entry" data-section="'+i+'"><label>섹션 제목</label><input data-sfield="title" value="'+escape(p.title)+'"><label>내용</label><textarea data-sfield="body">'+escape(p.body)+'</textarea><div class="actions"><div><button class="ghost" data-section-move="-1">↑</button> <button class="ghost" data-section-move="1">↓</button></div><button class="danger" data-section-del>삭제</button></div></div>'}
 function renderPeople(){$('#people').innerHTML=(config.people||[]).map(personCard).join('')}function renderSections(){$('#sections').innerHTML=(config.sections||[]).map(sectionCard).join('')}
+
+function renderIR(){
+ const items=config.irPosts||[];
+ $('#irSummary').textContent='등록된 게시물 '+items.length+'개 · 새 게시물은 저장 후 공개됩니다.';
+ $('#irItems').innerHTML=items.map((p,i)=>'<div class="entry" data-ir-index="'+i+'"><div class="actions"><h3 style="margin:0">게시물 '+(i+1)+'</h3><button type="button" class="danger" data-ir-delete="'+i+'">삭제</button></div><div class="grid"><div><label>기사·공고 제목</label><input data-ir-field="title" value="'+escape(p.title)+'" placeholder="제목을 입력하세요"></div><div><label>작성일자 (직접 수정 가능)</label><input type="date" data-ir-field="date" value="'+escape(p.date)+'" required></div><div><label>분류</label><select data-ir-field="category">'+['보도자료','IR 자료','전자공고'].map(v=>'<option value="'+escape(v)+'"'+(p.category===v?' selected':'')+'>'+escape(v)+'</option>').join('')+'</select></div><div><label>원문 URL (선택)</label><input data-ir-field="sourceUrl" value="'+escape(p.sourceUrl||'')+'" placeholder="https://..."></div></div><label>기사 본문</label><textarea rows="7" data-ir-field="body" placeholder="내용을 입력하세요">'+escape(p.body||'')+'</textarea><p class="help">저장 후 홈페이지에서 제목을 누르면 기사 상세 내용이 표시됩니다. 원문 주소를 넣으면 원문 보기 링크가 추가됩니다.</p></div>').join('');
+}
+$('#irNew').onclick=()=>{
+ config.irPosts=config.irPosts||[];
+ const date=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Seoul'});
+ config.irPosts.unshift({id:'ir-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8),title:'',category:'보도자료',date,body:'',sourceUrl:''});
+ renderIR();document.querySelector('#irItems [data-ir-field="title"]')?.focus();
+};
+$('#irItems').addEventListener('input',e=>{
+ const field=e.target.dataset.irField,container=e.target.closest('[data-ir-index]');
+ if(field&&container){config.irPosts[Number(container.dataset.irIndex)][field]=e.target.value}
+});
+$('#irItems').addEventListener('change',e=>{
+ const field=e.target.dataset.irField,container=e.target.closest('[data-ir-index]');
+ if(field&&container){config.irPosts[Number(container.dataset.irIndex)][field]=e.target.value}
+});
+$('#irItems').addEventListener('click',e=>{
+ const button=e.target.closest('[data-ir-delete]');
+ if(!button)return;
+ if(!confirm('이 게시물을 삭제하시겠습니까? 저장 및 반영을 누르면 홈페이지에서도 제거됩니다.'))return;
+ config.irPosts.splice(Number(button.dataset.irDelete),1);renderIR();
+});
+$('#irSave').onclick=()=>$('#save').click();
+
 document.addEventListener('input',e=>{if(e.target.dataset.key)set(e.target.dataset.key,e.target.value);if(e.target.dataset.pfield){let i=+e.target.closest('[data-person]').dataset.person;config.people[i][e.target.dataset.pfield]=e.target.value}if(e.target.dataset.sfield){let i=+e.target.closest('[data-section]').dataset.section;config.sections[i][e.target.dataset.sfield]=e.target.value}});
 function move(items,i,shift){let n=i+shift;if(n<0||n>=items.length)return;[items[i],items[n]]=[items[n],items[i]]}
 $('#people').onclick=e=>{let parent=e.target.closest('[data-person]');if(!parent)return;let i=+parent.dataset.person;if(e.target.hasAttribute('data-person-del'))config.people.splice(i,1);else if(e.target.dataset.personMove)move(config.people,i,+e.target.dataset.personMove);else return;renderPeople()};
@@ -39,7 +70,15 @@ $('#sections').onclick=e=>{let parent=e.target.closest('[data-section]');if(!par
 $('#addPerson').onclick=()=>{config.people.push({name:'',role:'',bio:'',photo:''});renderPeople()};$('#addSection').onclick=()=>{config.sections.push({title:'',body:''});renderSections()};
 async function upload(file){if(!file)return;let base64=await new Promise((resolve,reject)=>{let fr=new FileReader();fr.onload=()=>resolve(fr.result);fr.onerror=reject;fr.readAsDataURL(file)});return (await api('/api/admin/upload',{data:base64,name:file.name})).url}
 document.addEventListener('change',async e=>{try{let url;if(e.target.id==='logoUpload'){url=await upload(e.target.files[0]);if(url){config.brand.logo=url;$('#logoPreview').src=url}}else if(e.target.id==='heroUpload'){url=await upload(e.target.files[0]);if(url){config.home.image=url;$('#heroPreview').src=url}}else if(e.target.dataset.personPhoto){url=await upload(e.target.files[0]);if(url){config.people[+e.target.dataset.personPhoto].photo=url;renderPeople()}}if(url)$('#status').textContent='파일 업로드 완료. 저장 및 반영을 누르세요.'}catch(err){alert(err.message)}});
-$('#save').onclick=async()=>{try{$('#save').disabled=true;let r=await api('/api/admin/config',config,'PUT');config=r.config;$('#status').textContent='저장 완료 · 홈페이지에 반영되었습니다 ('+new Date().toLocaleTimeString()+')'}catch(err){$('#status').textContent='저장 실패: '+err.message}finally{$('#save').disabled=false}};
+$('#save').onclick=async()=>{try{
+ for(const p of config.irPosts||[]){
+   if(!p.title?.trim()||!/^\\d{4}-\\d{2}-\\d{2}$/.test(p.date||'')){openTab('ir');alert('IR 게시물의 제목과 작성일자를 모두 입력해 주세요.');return}
+ }
+ $('#save').disabled=true;
+ let r=await api('/api/admin/config',config,'PUT');config=r.config;
+ $('#status').textContent='저장 완료 · 홈페이지에 반영되었습니다 ('+new Date().toLocaleTimeString()+')';
+ renderIR();
+ }catch(err){$('#status').textContent='저장 실패: '+err.message}finally{$('#save').disabled=false}};
 $('#loginForm').onsubmit=async e=>{e.preventDefault();try{await api('/api/admin/login',{password:$('#password').value});$('#password').value='';await boot()}catch(err){$('#loginMsg').textContent=err.message}};
 $('#logout').onclick=async e=>{e.preventDefault();await api('/api/admin/logout',{});location.reload()};
 $('#pwForm').onsubmit=async e=>{e.preventDefault();try{await api('/api/admin/password',{oldPassword:$('#oldPw').value,newPassword:$('#newPw').value});$('#oldPw').value='';$('#newPw').value='';alert('변경 완료')}catch(err){alert(err.message)}};
