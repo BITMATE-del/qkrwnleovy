@@ -23,7 +23,6 @@ const footerDefaults={
   {label:'IR',href:'/kor/ir-news/'}
  ],
  seoul:{title:'Seoul',addressKo:'서울특별시 강남구 테헤란로 512 신안빌딩 13층',addressEn:'13F, 512 Teheran-ro, Gangnam-gu, Seoul, Republic of Korea',phone:'+82 2 3467 0500',email:'lbadmin@lbinvestment.com'},
- shanghai:{title:'Shanghai',address:'Room 5116 Raffles City,\n268 Xizang Road (M),\nShanghai 200001, China.'},
  copyright:'© 2026. 웨스트뷰파트너스',
  language:{label:'ENG',href:'/eng/'}
 };
@@ -63,7 +62,6 @@ const normalize=x=>{
   phone:clean(x?.footer?.seoul?.phone??footerDefaults.seoul.phone,100),
   email:clean(x?.footer?.seoul?.email??footerDefaults.seoul.email,150)
  },
- shanghai:{title:clean(x?.footer?.shanghai?.title??footerDefaults.shanghai.title,100),address:clean(x?.footer?.shanghai?.address??footerDefaults.shanghai.address,1200)},
  copyright:clean(x?.footer?.copyright??footerDefaults.copyright,300),
  language:{label:clean(x?.footer?.language?.label??footerDefaults.language.label,60),href:footerHref(x?.footer?.language?.href??footerDefaults.language.href)}
 }
