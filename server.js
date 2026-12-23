@@ -190,14 +190,18 @@ const renderFooterInHtml=(html, settings, logo)=>{
    });
    part=before+office+after;
  }
+ // Remove the entire Shanghai office section (heading, spacing and address).
+ // Stop at its own closing h6 so Seoul and the copyright row stay untouched.
  const shanghaiStart=part.indexOf('<h5>Shanghai</h5>');
  if(shanghaiStart>=0){
-   const begin=part.slice(0,shanghaiStart);
-   let rest=part.slice(shanghaiStart);
-   rest=rest.replace('<h5>Shanghai</h5>','<h5>'+esc(f.shanghai?.title)+'</h5>');
-   rest=rest.replace(/(<h6>\s*<span class="text">)[\s\S]*?(<\/span>)/i,
-     (_m,a,b)=>a+multiline(f.shanghai?.address)+b);
-   part=begin+rest;
+   const lead=part.lastIndexOf('<div class="divider-wrap height_phone_25px',shanghaiStart);
+   const addressEnd=part.indexOf('</h6></div>',shanghaiStart);
+   if(lead>=0&&addressEnd>shanghaiStart){
+     part=part.slice(0,lead)+part.slice(addressEnd+'</h6></div>'.length);
+   }else{
+     part=part.replace(/<h5>Shanghai<\/h5>/,'');
+     part=part.replace(/<h6>\s*<span class="text">\s*Room 5116 Raffles City,[\s\S]*?<\/h6>/,'');
+   }
  }
  const copyColumn=part.indexOf('vc_col-sm-6 copy');
  if(copyColumn>=0){
