@@ -147,6 +147,80 @@ const renderWestviewTeam=()=>{
  </style></head><body><header><nav><a href="/"><img src="${logo}" alt="Westview Partners"></a><div class="menu"><a href="/kor/company/">Company</a><a href="/kor/team/">Team</a><a href="/kor/portfolio/">Portfolio</a><a href="/kor/ir/">IR</a></div></nav></header><main><section class="wrap intro"><div class="eyebrow">WESTVIEW PARTNERS</div><h1>Team</h1><p>웨스트뷰파트너스의 전문가들을 소개합니다.</p></section><div class="ribbon"><div class="wrap">OUR PEOPLE</div></div><section class="wrap directory"><div class="team-grid">${cards}</div></section></main><footer><div><img src="${logo}" alt="Westview Partners"><p>${escape(config.company?.footer||'© Westview Partners')}</p></div></footer></body></html>`;
 };
 
+
+/**
+ * Patch only the original theme's off-canvas footer markup before returning HTML.
+ * This avoids late theme initialisation or browser scripts overriding admin edits.
+ * Preserve the original wrappers, CSS classes, animation hooks and all non-footer UI.
+ */
+const renderFooterInHtml=(html, settings, logo)=>{
+ const f=settings||footerDefaults;
+ const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+ const multiline=v=>esc(v).replace(/\r?\n/g,'<br>');
+ const start=html.indexOf('id="slide-out-widget-area"');
+ if(start<0)return html;
+ let finish=html.indexOf('<div class="bottom-meta-wrap"',start);
+ if(finish<0)finish=html.indexOf('<!--/inner-wrap-->',start);
+ if(finish<0)finish=html.length;
+ let part=html.slice(start,finish);
+ // The theme includes this navigation in the desktop footer and the mobile menu panel.
+ part=part.replace(/(<h5>)Site(<\/h5>)/i,(_m,a,b)=>a+esc(f.siteTitle)+b);
+ const nav=(f.links||[]).filter(x=>String(x.label||'').trim()).map(item=>
+   '<li class="menu-item"><a href="'+esc(item.href||'#')+'">'+esc(item.label)+'</a></li>').join('');
+ part=part.replace(/(<ul\b[^>]*id=["']menu-main_menu-2["'][^>]*>)[\s\S]*?(<\/ul>)/i,
+   (_m,a,b)=>a+nav+b);
+ // Office field values: modify inside the existing column only.
+ const sh=part.indexOf('<h5>Seoul</h5>'),xh=part.indexOf('<h5>Shanghai</h5>',sh);
+ if(sh>=0&&xh>sh){
+   let before=part.slice(0,sh),office=part.slice(sh,xh),after=part.slice(xh);
+   office=office.replace('<h5>Seoul</h5>','<h5>'+esc(f.seoul?.title)+'</h5>');
+   office=office.replace(/(<div class="nectar-cta addkor\b[\s\S]*?<span class="text">)[\s\S]*?(<\/span>)/i,
+     (_m,a,b)=>a+multiline(f.seoul?.addressKo)+b);
+   office=office.replace(/(<div class="nectar-cta addeng\b[\s\S]*?<span class="text">)[\s\S]*?(<\/span>)/i,
+     (_m,a,b)=>a+multiline(f.seoul?.addressEn)+b);
+   // Phone & email are the two non-empty link_text anchors in this office range.
+   let linkCount=0;
+   office=office.replace(/(<a\b[^>]*class=["']link_text["'][^>]*>)([\s\S]*?)(<\/a>)/gi,(whole,a,_value,b)=>{
+     const value=String(_value).trim();
+     if(!value)return whole;
+     const i=linkCount++;
+     if(i===0)return a+esc(f.seoul?.phone)+b;
+     if(i===1)return a+esc(f.seoul?.email)+b;
+     return whole;
+   });
+   part=before+office+after;
+ }
+ const shanghaiStart=part.indexOf('<h5>Shanghai</h5>');
+ if(shanghaiStart>=0){
+   const begin=part.slice(0,shanghaiStart);
+   let rest=part.slice(shanghaiStart);
+   rest=rest.replace('<h5>Shanghai</h5>','<h5>'+esc(f.shanghai?.title)+'</h5>');
+   rest=rest.replace(/(<h6>\s*<span class="text">)[\s\S]*?(<\/span>)/i,
+     (_m,a,b)=>a+multiline(f.shanghai?.address)+b);
+   part=begin+rest;
+ }
+ const copyColumn=part.indexOf('vc_col-sm-6 copy');
+ if(copyColumn>=0){
+   const a=part.slice(0,copyColumn),b=part.slice(copyColumn);
+   part=a+b.replace(/(<div class="nectar-responsive-text[^"]*"[^>]*>\s*<p>)[\s\S]*?(<\/p>)/i,
+     (_m,x,y)=>x+esc(f.copyright)+y);
+ }
+ const languageMenu=/<ul\b[^>]*id=["']menu-saas-pull-right-2["'][^>]*>[\s\S]*?<\/ul>/i;
+ const label=String(f.language?.label??'').trim();
+ part=part.replace(languageMenu,match=>{
+   const open=match.slice(0,match.indexOf('>')+1);
+   const link=label?'<li class="menu-item"><a href="'+esc(f.language?.href||'#')+'"><i class="nectar-menu-icon fa fa-globe" role="presentation"></i> '+esc(label)+'</a></li>':'';
+   return open+link+'</ul>';
+ });
+ // Logo image in the off-canvas footer. Keep the same dimensions and animation.
+ part=part.replace(/(<div class="img-with-aniamtion-wrap\b[\s\S]*?<img\b[^>]*)(\/?>)/i,(whole,a,b)=>{
+   return a.replace(/\bdata-nectar-img-src=["'][^"']*["']/i,'data-nectar-img-src="'+esc(logo)+'"')
+      .replace(/\bsrc=["'][^"']*["']/i,'src="'+esc(logo)+'"')
+      .replace(/\bsrcset=["'][^"']*["']/i,'')+b;
+ });
+ return html.slice(0,start)+part+html.slice(finish);
+};
+
 const referenceSkin=async(req,res,url)=>{
  const requestPath=(url==='/'||url==='/index.html')?'/kor/':url;
  const target=new URL(requestPath+(req.url?.includes('?')?'?'+req.url.split('?').slice(1).join('?'):''),'https://lbinvestment.com');
@@ -316,6 +390,8 @@ const referenceSkin=async(req,res,url)=>{
    html=html.replace(/<head[^>]*>/i,head=>head+hideContactNav);
    const removeContactNav=`<script id="wv-remove-contact-nav">(()=>{const remove=()=>{document.querySelectorAll('header nav a,#slide-out-widget-area a,.off-canvas-menu-container a').forEach(a=>{const href=a.getAttribute('href')||'';if(/\\/(?:kor|eng)\\/contact\\/?(?:$|[?#])/.test(href)||a.textContent.trim().toLowerCase()==='contact'){const li=a.closest('li');(li||a).remove()}})};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',remove,{once:true});else remove()})()</script>`;
    html=html.includes('</body>')?html.replace('</body>',removeContactNav+'</body>'):html+removeContactNav;
+   // Ensure admin changes are already visible in returned HTML before any theme scripts run.
+   html=renderFooterInHtml(html,config.footer||footerDefaults,config.brand?.logo||'/assets/westview-logo.svg');
    // Separate footer content bindings from original site layout/styles.
    const footerPayload=JSON.stringify(config.footer||footerDefaults).replace(/</g,'\\u003c');
    const footerIntegration='<script>window.__WV_FOOTER='+footerPayload+';window.__WV_FOOTER_BRAND='+JSON.stringify({logo:config.brand?.logo||'/assets/westview-logo.svg'}).replace(/</g,'\\u003c')+';</script><script src="/assets/westview-footer.js" defer></script>';
