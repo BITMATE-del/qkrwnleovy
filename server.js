@@ -157,10 +157,12 @@ const renderFooterInHtml=(html, settings, logo)=>{
  const f=settings||footerDefaults;
  const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
  const multiline=v=>esc(v).replace(/\r?\n/g,'<br>');
- const start=html.indexOf('id="slide-out-widget-area"');
+ // The visible footer is in the page body BEFORE #footer-outer and
+ // #slide-out-widget-area; the latter is only the mobile off-canvas menu.
+ const start=html.indexOf('<h5>Site</h5>');
  if(start<0)return html;
- let finish=html.indexOf('<div class="bottom-meta-wrap"',start);
- if(finish<0)finish=html.indexOf('<!--/inner-wrap-->',start);
+ let finish=html.indexOf('id="footer-outer"',start);
+ if(finish<0)finish=html.indexOf('id="slide-out-widget-area"',start);
  if(finish<0)finish=html.length;
  let part=html.slice(start,finish);
  // The theme includes this navigation in the desktop footer and the mobile menu panel.
