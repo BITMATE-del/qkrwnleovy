@@ -30,7 +30,7 @@ const defaults={
  brand:{name:'WESTVIEW PARTNERS',korean:'웨스트뷰파트너스',description:'Investment & Growth Partners',accent:'#06477f',logo:'/assets/westview-logo.svg'},
  home:{headline:'Investing in the Future',subtitle:'Westview Partners',buttonText:'Discover More',buttonHref:'#about',image:'',videoUrl:''},
  company:{about:'',address:'',phone:'',email:'',footer:'© Westview Partners. All rights reserved.',affiliation:''},
- people:[...westviewTeamSeed,...westviewAdditionalTeam],sections:[{title:'About Westview Partners',body:''}],footer:structuredClone(footerDefaults)
+ people:[...westviewTeamSeed,...westviewAdditionalTeam],sections:[{title:'About Westview Partners',body:''}],footer:structuredClone(footerDefaults),irPosts:[]
 };
 let config=structuredClone(defaults), pwHash=initialAuth.hash, pwSalt=initialAuth.salt;
 const attempts=new Map();
@@ -52,6 +52,16 @@ const normalize=x=>{
  company:Object.fromEntries(['about','address','phone','email','footer','affiliation'].map(k=>[k,clean(x?.company?.[k],3000)])),
  people:(Array.isArray(x?.people)?x.people:[]).slice(0,120).map(p=>({name:clean(p.name,100),role:clean(p.role,100),bio:clean(p.bio,2500),photo:url(p.photo)})),
  sections:(Array.isArray(x?.sections)?x.sections:[]).slice(0,40).map(s=>({title:clean(s.title,160),body:clean(s.body,10000)})),
+ irPosts:(Array.isArray(x?.irPosts)?x.irPosts:[]).slice(0,500).map(p=>{
+   const date=String(p.date||'');
+   const validDate=/^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date+'T00:00:00Z')) && new Date(date+'T00:00:00Z').toISOString().slice(0,10)===date;
+   const category=['보도자료','IR 자료','전자공고'].includes(p.category)?p.category:'보도자료';
+   const link=String(p.sourceUrl||'').trim();
+   return {id:/^[a-zA-Z0-9_-]{5,80}$/.test(String(p.id||''))?p.id:crypto.randomUUID(),
+     title:clean(p.title,250),category,date:validDate?date:'',body:clean(p.body,20000),
+     sourceUrl:(/^https:\/\/[a-zA-Z0-9.-]+(?:[/:?#][^\s"'<>]*)?$/.test(link)?link:'')
+   };
+ }).filter(p=>p.title&&p.date),
  footer:{
  siteTitle:clean(x?.footer?.siteTitle??footerDefaults.siteTitle,100),
  links:footerDefaults.links.map((row,i)=>({label:clean(x?.footer?.links?.[i]?.label??row.label,100),href:footerHref(x?.footer?.links?.[i]?.href??row.href)})),
@@ -225,8 +235,59 @@ const renderFooterInHtml=(html, settings, logo)=>{
  return html.slice(0,start)+part+html.slice(finish);
 };
 
+
+const renderWestviewIR=(html,url)=>{
+ const query=new URLSearchParams((url||'').split('?').slice(1).join('?'));
+ const params={category:query.get('category')||'',page:Math.max(1,Math.min(999,Number(query.get('pageid')||'1')||1)),post:query.get('post')||''};
+ const all=[...(config.irPosts||[])].sort((a,b)=>(b.date.localeCompare(a.date))||(b.id.localeCompare(a.id)));
+ const allowed=['보도자료','IR 자료','전자공고'];
+ const category=allowed.includes(params.category)?params.category:'';
+ const list=category?all.filter(p=>p.category===category):all;
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const displayDate=d=>esc(String(d||'').replace(/-/g,'.'));
+ const base='/kor/ir-news/';
+ const option=(name)=>'<option value="'+esc(name)+'"'+(category===name?' selected':'')+'>'+esc(name||'전체')+'</option>';
+ const select='<form class="wv-ir-categories" method="get" action="'+base+'"><label for="wv-ir-category">구분</label><select id="wv-ir-category" name="category" onchange="this.form.submit()">'+['',...allowed].map(option).join('')+'</select></form>';
+ const linkItem=(cat)=>'<a class="'+(category===cat?'selected':'')+'" href="'+base+(cat?'?category='+encodeURIComponent(cat):'')+'">'+esc(cat||'전체')+'</a>';
+ const filters='<div class="wv-ir-filters">'+['',...allowed].map(linkItem).join('')+'</div>';
+ let content='';
+ if(params.post){
+   const p=all.find(x=>x.id===params.post);
+   content=p?'<div class="wv-ir-detail"><p class="wv-ir-info">'+esc(p.category)+' &nbsp; '+displayDate(p.date)+'</p><h2>'+esc(p.title)+'</h2><div class="wv-ir-body">'+esc(p.body).replace(/\r?\n/g,'<br>')+'</div>'+(p.sourceUrl?'<p><a target="_blank" rel="noopener noreferrer" href="'+esc(p.sourceUrl)+'">원문 보기</a></p>':'')+'<a class="wv-ir-back" href="'+base+'">← 목록으로</a></div>'
+    :'<div class="wv-ir-empty">게시물을 찾을 수 없습니다. <a href="'+base+'">목록으로</a></div>';
+ }else{
+   const totalPages=Math.max(1,Math.ceil(list.length/12));
+   const page=Math.min(params.page,totalPages);
+   const posts=list.slice((page-1)*12,page*12);
+   const rows=posts.map(p=>'<tr><td class="kboard-list-uid">'+esc(p.category)+'</td><td class="kboard-list-title"><div class="kboard-mobile-contents"><span class="ca">'+esc(p.category)+'</span><span class="contents-item kboard-date">'+displayDate(p.date)+'</span></div><a href="'+base+'?post='+encodeURIComponent(p.id)+'"><div class="kboard-default-cut-strings">'+esc(p.title)+'</div></a></td><td class="kboard-list-date">'+displayDate(p.date)+'</td></tr>').join('');
+   content=select+filters+'<div class="kboard-list"><table><tbody>'+ (rows||'<tr class="wv-empty-row"><td colspan="3">등록된 게시물이 없습니다.</td></tr>')+'</tbody></table></div>';
+   if(totalPages>1){
+     const pageItems=Array.from({length:totalPages},(_,i)=>'<li'+(i+1===page?' class="active"':'')+'><a href="'+base+'?pageid='+(i+1)+(category?'&amp;category='+encodeURIComponent(category):'')+'">'+(i+1)+'</a></li>').join('');
+     content+='<div class="kboard-pagination"><ul class="kboard-pagination-pages">'+pageItems+'</ul></div>';
+   }
+ }
+ const board='<div id="kboard-default-list" data-westview-ir="true">'+content+'</div>';
+ const begin=html.indexOf('<div id="kboard-default-list">');
+ const pageEndTag='<!-- 페이징 끝 -->';
+ const endMarker=html.indexOf(pageEndTag,begin);
+ let end=endMarker>=0?html.indexOf('</div>',endMarker+pageEndTag.length):-1;
+ if(begin<0||end<0)throw Error('Unexpected IR page layout: original list not found');
+ end+='</div>'.length;
+ const styles='<style id="wv-ir-cms-style">'+
+ '#kboard-default-list .wv-ir-categories{display:none}#kboard-default-list .wv-ir-filters{display:flex;gap:20px;flex-wrap:wrap;margin:0 0 25px}'+
+ '#kboard-default-list .wv-ir-filters a{font-size:14px;color:#506671;text-decoration:none}#kboard-default-list .wv-ir-filters a.selected{text-decoration:underline;font-weight:700}'+
+ '#kboard-default-list .wv-empty-row td{text-align:center;padding:55px 15px!important;color:#677780}'+
+ '#kboard-default-list .wv-ir-detail h2{font-size:27px;margin:20px 0 25px}#kboard-default-list .wv-ir-detail{border-top:1px solid #506671;padding:26px 4px}'+
+ '#kboard-default-list .wv-ir-info{font-size:14px;color:#6c7d83}#kboard-default-list .wv-ir-body{line-height:1.9;white-space:normal;min-height:180px;overflow-wrap:anywhere}'+
+ '#kboard-default-list .wv-ir-back{display:inline-block;margin-top:35px;border:1px solid #506671;padding:12px 20px;color:#506671}'+
+ '@media(max-width:700px){#kboard-default-list .wv-ir-filters{gap:12px}#kboard-default-list .wv-ir-filters a{font-size:12px}#kboard-default-list .wv-ir-categories{display:block!important;margin-bottom:15px}#kboard-default-list .wv-ir-categories label{display:none}#kboard-default-list .wv-ir-categories select{border:1px solid #ccd4d7;padding:9px;width:100%}#kboard-default-list .wv-ir-detail h2{font-size:21px}}'+
+ '</style>';
+ const result=html.slice(0,begin)+board+html.slice(end);
+ return result.replace(/<head[^>]*>/i,tag=>tag+styles);
+};
+
 const referenceSkin=async(req,res,url)=>{
- const requestPath=(url==='/'||url==='/index.html')?'/kor/':url;
+ const requestPath=(url==='/'||url==='/index.html')?'/kor/':(['/kor/ir/','/kor/ir'].includes(url)?'/kor/ir-news/':url);
  const target=new URL(requestPath+(req.url?.includes('?')?'?'+req.url.split('?').slice(1).join('?'):''),'https://lbinvestment.com');
  try{
   const upstream=await fetch(target,{headers:{'user-agent':'Mozilla/5.0 (compatible; WestviewPartnersAuthorizedSite/1.0)','accept':req.headers.accept||'*/*','accept-language':req.headers['accept-language']||'ko-KR,ko;q=0.9','accept-encoding':'identity'},redirect:'follow',signal:AbortSignal.timeout(18000)});
@@ -234,6 +295,8 @@ const referenceSkin=async(req,res,url)=>{
   let data=Buffer.from(await upstream.arrayBuffer());
   if(contentType.includes('text/html')){
    let html=data.toString('utf8');
+   // Replace the entire inherited KBoard list/details with Westview's independent CMS.
+   if(['/kor/ir-news/','/kor/ir-news','/kor/ir/','/kor/ir'].includes(requestPath))html=renderWestviewIR(html,req.url||'');
    // Keep all reference CSS/JS/media, and route page navigation through Westview domain.
    html=html.split('https://lbinvestment.com').join('').split('http://lbinvestment.com').join('').split('https://www.lbinvestment.com').join('');
    if(url==='/'||url==='/index.html')html=html.replace(/<head[^>]*>/i,match=>match+'<base href="/kor/">');
