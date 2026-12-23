@@ -111,4 +111,32 @@ jobs:
           curl -fsS http://127.0.0.1:3000/assets/westview-og.png -o /tmp/wv-og.png
           test "$(wc -c < /tmp/wv-og.png)" -gt 3000
           file /tmp/wv-og.png | grep -q 'PNG image data, 1200 x 630'
+          # Regression: changes saved by the CMS must appear in actual HTML, not only a JS object.
+          kill "$SERVER_PID" || true
+          wait "$SERVER_PID" 2>/dev/null || true
+          node - <<'JS'
+          const fs=require('node:fs');
+          const cfg=JSON.parse(fs.readFileSync('/tmp/config.json','utf8')).config;
+          cfg.footer.siteTitle='Updated Site Menu';
+          cfg.footer.links[0].label='Updated Company Link';
+          cfg.footer.seoul.title='Updated Seoul Office';
+          cfg.footer.seoul.addressKo='테스트 서울 주소';
+          cfg.footer.seoul.phone='+82 10 1111 2222';
+          cfg.footer.seoul.email='footer-test@example.com';
+          cfg.footer.shanghai.title='Updated Shanghai Office';
+          cfg.footer.shanghai.address='Updated Shanghai Address';
+          cfg.footer.copyright='© Westview CMS Footer Test 2026';
+          cfg.footer.language.label='ENGLISH';
+          fs.writeFileSync(process.env.DATA_DIR+'/westview-config.json',JSON.stringify(cfg));
+          JS
+          node server.js > /tmp/wv-server-restarted.log 2>&1 &
+          SERVER_PID=$!
+          sleep 2
+          curl -fsS --max-time 30 http://127.0.0.1:3000/kor/team/ -o /tmp/wv-footer-edited.html
+          for expected in "Updated Site Menu" "Updated Company Link" "Updated Seoul Office" "테스트 서울 주소" "+82 10 1111 2222" "footer-test@example.com" "Updated Shanghai Office" "Updated Shanghai Address" "© Westview CMS Footer Test 2026" "ENGLISH"; do
+            if ! grep -Fq "$expected" /tmp/wv-footer-edited.html; then
+              echo "CMS footer value missing from HTML: $expected"; exit 1
+            fi
+          done
+          echo "Admin footer changes are reflected in returned HTML"
           echo "Health checks and team photo checks passed"
