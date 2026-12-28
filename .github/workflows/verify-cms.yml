@@ -167,4 +167,23 @@ jobs:
           curl -fsS --max-time 30 'http://127.0.0.1:3000/kor/ir-news/?post=wv-post-001' -o /tmp/ir-detail.html
           grep -q '작성일자를 수정할 수 있는 본문' /tmp/ir-detail.html
           echo 'IR news empty/list/detail persistence checks passed'
+          # Verify the original homepage modal has the exact updated two-paragraph notice.
+          curl -fsS --max-time 30 http://127.0.0.1:3000/kor/ -o /tmp/wv-popup.html
+          grep -Fq '최근 웨스트뷰파트너스의 상호를 도용하거나 웨스트뷰파트너스 임직원을 사칭하며' /tmp/wv-popup.html
+          grep -Fq '당사 임직원 사칭이 의심되는 경우 고객센터에 확인해주시기 바랍니다.' /tmp/wv-popup.html
+          grep -Fq 'westview-impersonation-notice-hidden-day-v2' /tmp/wv-popup.html
+          if grep -Fq '개인 소비자들을 대상으로 일체 금융상품 정보를 제공하거나' /tmp/wv-popup.html; then
+            echo "Old popup notice paragraph remained"; exit 1
+          fi
+          node - <<'JS'
+          const fs=require('node:fs');
+          const html=fs.readFileSync('/tmp/wv-popup.html','utf8');
+          const scripts=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)]
+            .map(m=>m[1]).filter(t=>t.includes('westview-impersonation-notice-hidden-day-v2'));
+          if(scripts.length!==1)throw new Error('Expected exactly one impersonation-warning popup');
+          new Function(scripts[0]);
+          const htmlParagraphs=[...scripts[0].matchAll(/'<p>[^']*<\/p>'\s*\+/g)];
+          if(htmlParagraphs.length!==2)throw new Error('Popup requires exactly two notice paragraphs');
+          console.log('Two-paragraph Westview popup parses successfully');
+          JS
           echo "Health checks and team photo checks passed"
