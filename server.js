@@ -413,6 +413,19 @@ const referenceSkin=async(req,res,url)=>{
    </script>`;
    html=html.includes('</body>')?html.replace('</body>',hideVimeo+'</body>'):html+hideVimeo;
    if(requestPath==='/kor/team/'||requestPath==='/kor/team'){
+    // The reference includes separate desktop and mobile CEO/vice-chairman rows.
+    // Remove every legacy executive row at the HTML source, not by a desktop-only selector.
+    // Leave the Team heading above them and the regular employee grid below intact.
+    const firstLegacy=html.indexOf('>박기호</h2>');
+    const teamGrid=html.search(/<div id="[^"]+"[^>]*class="[^"]*full-width-content[^"]*team11[^"]*"/);
+    if(firstLegacy!==-1&&teamGrid>firstLegacy){
+      const executiveStart=html.lastIndexOf('<div id="team1"',firstLegacy);
+      if(executiveStart!==-1)html=html.slice(0,executiveStart)+html.slice(teamGrid);
+    }
+    // Defense against stale cached markup or markup variations.
+    html=html.replace(/<div id="fws_6b24dc1e40b40"[\s\S]*?(?=<div id="fws_6b24dc1e42ab2")/,'');
+   }
+   if(requestPath==='/kor/team/'||requestPath==='/kor/team'){
     const teamPeople=JSON.stringify(config.people||[]).replace(/</g,'\\u003c');
     const teamScript=`<script id="westview-team-data-only">
     (() => {
