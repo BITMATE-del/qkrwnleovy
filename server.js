@@ -138,7 +138,7 @@ try {
 }
 
 const renderWestviewTeam=()=>{
- const people=[...(config.people||[])].sort((a,b)=>{const ranks={'본부장':0,'부장':1,'과장':2,'팀장':3};return (ranks[a.role]??99)-(ranks[b.role]??99)});
+ const people=[...(config.people||[])];
  const logo=escape(config.brand?.logo||'/assets/westview-logo.svg');
  const cards=people.map((p,i)=>'<article class="member"><div class="portrait">'+(p.photo?'<img src="'+escape(p.photo)+'" alt="'+escape(p.name)+' '+escape(p.role)+'" loading="'+(i<3?'eager':'lazy')+'">':'<div class="placeholder">WESTVIEW</div>')+'</div><div class="member-meta"><strong>'+escape(p.name)+'</strong><span>'+escape(p.role)+'</span></div>'+(p.bio?'<p>'+escape(p.bio)+'</p>':'')+'</article>').join('');
  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Team | WESTVIEW PARTNERS</title><link rel="icon" type="image/svg+xml" href="/assets/westview-logo.svg"><style>
@@ -413,7 +413,7 @@ const referenceSkin=async(req,res,url)=>{
    </script>`;
    html=html.includes('</body>')?html.replace('</body>',hideVimeo+'</body>'):html+hideVimeo;
    if(requestPath==='/kor/team/'||requestPath==='/kor/team'){
-    const teamPeople=JSON.stringify([...config.people].sort((a,b)=>{const r={'본부장':0,'부장':1,'과장':2,'팀장':3};return (r[a.role]??9)-(r[b.role]??9)})).replace(/</g,'\\u003c');
+    const teamPeople=JSON.stringify(config.people||[]).replace(/</g,'\\u003c');
     const teamScript=`<script id="westview-team-data-only">
     (() => {
      const people=${teamPeople};
