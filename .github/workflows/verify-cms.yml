@@ -64,6 +64,13 @@ jobs:
           curl -fsS --max-time 20 http://127.0.0.1:3000/kor/team/ -o /tmp/team-page.html
           grep -q 'westview-team-data-only' /tmp/team-page.html
           grep -q 'nectar-fancy-box' /tmp/team-page.html
+          # No retired CEO/vice-chairman profile should appear in PC or mobile markup.
+          for removed in '구본천' '수석 부회장' '박기호' 'LG그룹에서 시작했던'; do
+            if grep -Fq "$removed" /tmp/team-page.html; then
+              echo "Removed legacy executive still appears in Team page: $removed"; exit 1
+            fi
+          done
+          grep -q 'westview-team-data-only' /tmp/team-page.html
           # Legacy LB assets must never resolve to their old source on either hostname.
           for asset in /wp-content/uploads/2024/02/logo.png /wp-content/uploads/2024/03/cropped-lbp-100x100.png /wp-content/uploads/2024/03/cropped-lbp-300x300.png; do
             curl -sS -D /tmp/legacy-logo-headers -o /dev/null "http://127.0.0.1:3000$asset"
