@@ -186,4 +186,27 @@ jobs:
           if(htmlParagraphs.length!==2)throw new Error('Popup requires exactly two notice paragraphs');
           console.log('Two-paragraph Westview popup parses successfully');
           JS
+          # A representative moved to the top in admin must be the first public profile.
+          kill "$SERVER_PID" || true
+          wait "$SERVER_PID" 2>/dev/null || true
+          node - <<'JS'
+          const fs=require('fs');
+          const filename=process.env.DATA_DIR+'/westview-config.json';
+          const cfg=JSON.parse(fs.readFileSync(filename,'utf8'));
+          cfg.people=[{name:'심광진',role:'대표',photo:'/assets/team/ju-dongjun.webp',bio:''},...cfg.people];
+          fs.writeFileSync(filename,JSON.stringify(cfg));
+          JS
+          node server.js >/tmp/wv-team-order.log 2>&1 &
+          SERVER_PID=$!
+          sleep 2
+          curl -fsS --max-time 30 http://127.0.0.1:3000/kor/team/ -o /tmp/wv-team-order.html
+          node - <<'JS'
+          const fs=require('fs');
+          const html=fs.readFileSync('/tmp/wv-team-order.html','utf8');
+          const match=html.match(/const people=(\[[^;]*\]);/);
+          if(!match)throw new Error('Team data missing');
+          const people=JSON.parse(match[1]);
+          if(people[0]?.name!=='심광진'||people[0]?.role!=='대표')throw new Error('Admin team order was not preserved');
+          console.log('Representative appears first and admin order is preserved');
+          JS
           echo "Health checks and team photo checks passed"
