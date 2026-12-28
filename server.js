@@ -301,6 +301,26 @@ const referenceSkin=async(req,res,url)=>{
    html=html.split('https://lbinvestment.com').join('').split('http://lbinvestment.com').join('').split('https://www.lbinvestment.com').join('');
    if(url==='/'||url==='/index.html')html=html.replace(/<head[^>]*>/i,match=>match+'<base href="/kor/">');
 
+   // Preserve the existing native modal design/close actions, but replace its
+   // three original LB notice paragraphs with the two approved Westview paragraphs.
+   html=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,original=>{
+     if(!original.includes('lb-impersonation-notice-hidden-day-v1'))return original;
+     const paragraphs=[
+       '최근 웨스트뷰파트너스의 상호를 도용하거나 웨스트뷰파트너스 임직원을 사칭하며 각종 정보제공 채널(인스타그램, 텔레그램 등)을 통해 투자정보 제공 및 투자를 권유하는 행위가 발생하고 있습니다.',
+       '위와 관련된 피해에 대해서는 당사는 책임지지 않음을 알려드리며, 당사의 상호를 도용하거나 당사 임직원 사칭이 의심되는 경우 고객센터에 확인해주시기 바랍니다.'
+     ];
+     let count=0;
+     let updated=original.replace(/'<p>[^']*<\/p>'\s*\+/g,()=>{
+       const index=count++;
+       return index<paragraphs.length?"'<p>"+paragraphs[index]+"</p>' +":'';
+     });
+     if(count!==3)throw Error('Unexpected original impersonation notice paragraphs: '+count);
+     updated=updated.replaceAll('lb-impersonation-notice-hidden-day-v1','westview-impersonation-notice-hidden-day-v2');
+     updated=updated.replaceAll('LB인베스트먼트 및 임직원 사칭 주의 안내','웨스트뷰파트너스 및 임직원 사칭 주의 안내');
+     updated=updated.replaceAll('alt="LBInvestment"','alt="Westview Partners"');
+     return updated;
+   });
+
    // Rewrite the original WordPress logo at the HTML-source level, before any lazy loading.
    // These exact original assets are branding only, not company portfolio images.
    const brandLogo=config.brand?.logo||'/assets/westview-logo.svg';
